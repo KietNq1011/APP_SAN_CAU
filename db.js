@@ -555,12 +555,14 @@ function tx(fn) {
 // holds it: a late VNPay success would then confirm someone else's booking with this customer's money.
 // Databases created before this: rebuild the table once (SQLite's documented way to change a table).
 function bookingsAutoincrement() {
+  // match the column definition itself, not the word anywhere (a comment in the CREATE text mentions it)
+  const AUTOINC = /\bid\s+INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/i;
   const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bookings'").get();
-  if (/AUTOINCREMENT/i.test(table.sql)) return;
+  if (AUTOINC.test(table.sql)) return;
   const createNew = table.sql
     .replace(/^CREATE TABLE\s+"?bookings"?/i, 'CREATE TABLE bookings_new')
     .replace(/\bid\s+INTEGER\s+PRIMARY\s+KEY\b/i, 'id INTEGER PRIMARY KEY AUTOINCREMENT');
-  if (!createNew.startsWith('CREATE TABLE bookings_new') || !/AUTOINCREMENT/.test(createNew)) {
+  if (!createNew.startsWith('CREATE TABLE bookings_new') || !AUTOINC.test(createNew)) {
     throw new Error('Không nâng cấp được bảng bookings: cấu trúc bảng không như mong đợi');
   }
   const extras = db.prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'bookings' AND sql IS NOT NULL").all().map((r) => r.sql);
