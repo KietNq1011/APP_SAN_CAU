@@ -488,6 +488,39 @@ db.exec(`
   );
 `);
 
+// VNPay reference(s) that paid a booking, recorded when the payment settles. Booking ids can be
+// handed out again after a delete, so payments.booking_id alone cannot say which booking was paid.
+if (!db.prepare('PRAGMA table_info(bookings)').all().some((c) => c.name === 'paid_txn')) {
+  db.exec('ALTER TABLE bookings ADD COLUMN paid_txn TEXT');
+}
+
+// Every cancelled booking (the bookings row itself is deleted), so money already paid online
+// is never lost track of: refund_status 'pending' = an admin still has to give it back.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS booking_cancellations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id    INTEGER NOT NULL,
+    series_id     INTEGER,
+    court_id      INTEGER NOT NULL,
+    user_id       INTEGER NOT NULL,              -- customer who had booked
+    date          TEXT NOT NULL,
+    start_hour    INTEGER NOT NULL,
+    end_hour      INTEGER NOT NULL,
+    price         INTEGER NOT NULL,
+    paid_amount   INTEGER NOT NULL DEFAULT 0,
+    txn_refs      TEXT,                          -- VNPay references of the payments that covered it
+    cancelled_by  INTEGER NOT NULL,              -- user id (customer or admin)
+    by_admin      INTEGER NOT NULL DEFAULT 0,
+    refund_status TEXT NOT NULL DEFAULT 'none' CHECK (refund_status IN ('none', 'pending', 'done')),
+    refund_note   TEXT,
+    refunded_by   INTEGER,
+    refunded_at   TEXT,
+    booked_at     TEXT,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cancellations_refund ON booking_cancellations(refund_status, id);
+`);
+
 const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 const setSetting = (key, value) =>
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);

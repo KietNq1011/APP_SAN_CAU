@@ -319,6 +319,14 @@
         <p class="muted panel-sub" id="court-range-label"></p>
         <div id="court-stats" class="court-stats"></div>
       </div>
+      <div data-admin-pane="overview">
+        <div class="panel" id="panel-refunds" hidden>
+          <h3 class="panel-title">💸 Cần hoàn tiền <span class="tab-badge" id="badge-refunds" hidden></span></h3>
+          <p class="muted panel-sub">Khách đã thanh toán online (VNPay) rồi lượt đặt bị hủy. Hoàn tiền xong (chuyển khoản hoặc hoàn qua cổng VNPay) thì bấm “Đã hoàn tiền” — khách sẽ nhận thông báo.</p>
+          <div class="table-wrap"><table id="admin-refunds" class="data"></table></div>
+          <details class="table-toggle" id="refunds-done-wrap" hidden><summary>Đã hoàn gần đây</summary><div class="table-wrap"><table id="admin-refunds-done" class="data mini"></table></div></details>
+        </div>
+      </div>
       <div class="panel" data-admin-pane="overview" id="panel-timeline">
         <div class="panel-head">
           <h3 class="panel-title">🗓️ Lịch theo giờ</h3>

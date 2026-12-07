@@ -716,7 +716,7 @@ async function loadMine() {
       : pendingPay
       ? `<span class="row-actions"><button class="ghost" ${b.series_id ? `data-series-cancel="${b.series_id}">Hủy cả lịch` : `data-cancel="${b.id}">Hủy`}</button><button class="primary" data-pay="${b.id}">💳 Thanh toán</button></span>`
       : past ? ((canRate || reviewBtn) ? `<span class="row-actions">${canRate ? `<button class="ghost" data-rate="${b.match_id}">⭐ Người chơi</button>` : ''}${reviewBtn ? `<button class="ghost" data-review-court="${b.court_id}">🏟️ Đánh giá sân</button>` : ''}</span>` : '<span class="badge gray">Đã qua</span>')
-      : b.is_owner ? (b.series_id ? `<span class="row-actions"><button class="ghost danger" data-cancel="${b.id}">Hủy buổi này</button><button class="danger" data-series-cancel="${b.series_id}">Hủy cả lịch</button></span>` : `<button class="danger" data-cancel="${b.id}">Hủy đặt sân</button>`)
+      : b.is_owner ? (b.series_id ? `<span class="row-actions"><button class="ghost danger" data-cancel="${b.id}" data-paid="${b.paid_amount || 0}">Hủy buổi này</button><button class="danger" data-series-cancel="${b.series_id}">Hủy cả lịch</button></span>` : `<button class="danger" data-cancel="${b.id}" data-paid="${b.paid_amount || 0}">Hủy đặt sân</button>`)
       : `<button class="ghost" data-leave="${b.match_id}">Rời kèo</button>`;
     const payInfo = pendingPay
       ? `<span class="pill warn">⏳ Chờ thanh toán ${money(b.deposit)} · còn <b data-hold-until="${b.hold_until}">${holdLeft(b.hold_until)}</b></span>`
@@ -740,6 +740,7 @@ const hourOptions = (from, to, selected) =>
 async function loadAdmin() {
   const date = $('#admin-date').value;
   run(loadPushAdmin); // growth.js
+  run(loadRefunds);
   const [courts, bookings, users, prices, sheetInfo] = await Promise.all([
     api('/api/admin/courts'),
     api(`/api/admin/bookings?date=${date}`),
@@ -783,13 +784,45 @@ async function loadAdmin() {
         <td>${esc(b.user)}<br><small class="muted">${esc(b.email)}</small></td>
         <td>${b.type ? `<span class="badge ${b.type}">${TYPES[b.type]} ${b.players}/${b.max}</span>` : '<span class="muted">—</span>'}</td>
         <td>${money(b.price)}${b.status === 'pending' ? '<br><span class="change update">Chờ thanh toán</span>' : b.paid_amount ? `<br><small class="muted">Đã trả ${money(b.paid_amount)}</small>` : ''}</td>
-        <td><button class="danger" data-cancel="${b.id}">Hủy</button></td>
+        <td><button class="danger" data-cancel="${b.id}" data-paid="${b.paid_amount || 0}">Hủy</button></td>
       </tr>`).join('')}</tbody>`
     : `<tbody><tr><td>${empty('Không có lượt đặt nào trong ngày.')}</td></tr></tbody>`;
 
   renderAdminUsers(users);
   applyAdminTab();
   if (ADMIN_LOADERS[adminTab] && adminTab !== 'teachers') run(ADMIN_LOADERS[adminTab]);
+}
+
+// After a cancel: tell the player money is coming back, or the admin that it is now on the refund list
+const refundToast = (msg, amount) => (!amount ? msg
+  : state.user?.role === 'admin' ? `${msg} · ${money(amount)} đã trả được chuyển sang mục “Cần hoàn tiền”`
+  : `${msg} · sân sẽ liên hệ hoàn ${money(amount)} cho bạn`);
+
+// ---------- admin: refunds owed after paid bookings were cancelled ----------
+async function loadRefunds() {
+  const { pending, done } = await api('/api/admin/refunds');
+  $('#panel-refunds').hidden = !pending.length && !done.length;
+  $('#badge-refunds').hidden = !pending.length;
+  $('#badge-refunds').textContent = pending.length;
+  const ts = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('vi-VN') : '');
+  const who = (k) => `${esc(k.customer || '—')}<br><small class="muted">${esc(k.phone || '')}</small>`;
+  const slot = (k) => `${esc(k.court || '')}<br><small class="muted">${parseDate(k.date).toLocaleDateString('vi-VN')} · ${rangeLabel(k.start_hour, k.end_hour)}${k.series_id ? ' · 🔁 cố định' : ''}</small>`;
+  $('#admin-refunds').innerHTML = pending.length
+    ? `<thead><tr><th>Hủy lúc</th><th>Khách</th><th>Lượt đặt</th><th>Đã trả</th><th>Mã GD VNPay</th><th>Người hủy</th><th></th></tr></thead><tbody>${
+      pending.map((k) => `<tr>
+        <td><small>${ts(k.created_at)}</small></td><td>${who(k)}</td><td>${slot(k)}</td>
+        <td><b>${money(k.paid_amount)}</b></td>
+        <td>${k.txn_refs ? `<code>${esc(k.txn_refs)}</code>` : '—'}</td>
+        <td>${k.by_admin ? `QTV ${esc(k.cancelled_by_name || '')}` : 'Khách tự hủy'}</td>
+        <td><button class="primary" data-refund-done="${k.id}">✓ Đã hoàn tiền</button></td>
+      </tr>`).join('')}</tbody>`
+    : `<tbody><tr><td>${empty('✅ Không còn khoản nào cần hoàn.')}</td></tr></tbody>`;
+  $('#refunds-done-wrap').hidden = !done.length;
+  $('#admin-refunds-done').innerHTML = done.length
+    ? `<thead><tr><th>Hoàn lúc</th><th>Khách</th><th>Lượt đặt</th><th>Số tiền</th><th>Ghi chú</th><th>Người xử lý</th></tr></thead><tbody>${
+      done.map((k) => `<tr><td><small>${ts(k.refunded_at)}</small></td><td>${who(k)}</td><td>${slot(k)}</td>
+        <td>${money(k.paid_amount)}</td><td>${esc(k.refund_note || '—')}</td><td>${esc(k.refunded_by_name || '')}</td></tr>`).join('')}</tbody>`
+    : '';
 }
 
 function saveCourt(id) {
@@ -828,7 +861,7 @@ function timelineBlock(b, date) {
     : '';
   return `<div class="tl-block ${kind} ${done ? 'done' : ''} ${hours === 1 ? 'compact' : ''}" style="min-height:${hours * ROW_PX - 6}px"
       title="${esc(`${b.user} · ${rangeLabel(b.start_hour, b.end_hour)} · ${money(b.price)}`)}">
-    <div class="tl-head"><b>${esc(b.user)}</b><button class="tl-cancel" data-cancel="${b.id}" title="Hủy lượt đặt">✕</button></div>
+    <div class="tl-head"><b>${esc(b.user)}</b><button class="tl-cancel" data-cancel="${b.id}" data-paid="${b.paid_amount || 0}" title="Hủy lượt đặt">✕</button></div>
     <span class="tl-time">${rangeLabel(b.start_hour, b.end_hour)} · ${money(b.price)}</span>
     ${b.phone ? `<a class="tl-phone" href="tel:${esc(b.phone)}">📞 ${esc(VNPhone.format(b.phone))}</a>` : ''}
     ${b.purpose === 'class' ? `<span class="tl-tag">${esc(b.label || '🎓 Lớp học')}</span>` : matchBadge}
@@ -1895,14 +1928,19 @@ document.addEventListener('click', (e) => {
   else if (d.join) requireLogin('Đăng nhập để tham gia kèo này.', () => joinMatch(d.join));
   else if (d.leave) run(async () => { await api(`/api/matches/${d.leave}/leave`, { method: 'POST' }); toast('Đã rời kèo'); reload(); });
   else if (d.cancel) {
-    if (confirm('Hủy lượt đặt sân này? Kèo ghép (nếu có) cũng sẽ bị hủy.')) {
-      run(async () => { await api(`/api/bookings/${d.cancel}`, { method: 'DELETE' }); toast('Đã hủy đặt sân'); reload(); });
+    const paid = Number(d.paid) || 0;
+    if (confirm(`Hủy lượt đặt sân này? Kèo ghép (nếu có) cũng sẽ bị hủy.${paid ? `\n\n💳 Lượt này đã thanh toán online ${money(paid)}. Khoản này sẽ được ghi vào danh sách cần hoàn tiền và sân sẽ liên hệ hoàn tiền theo quy định.` : ''}`)) {
+      run(async () => { const r = await api(`/api/bookings/${d.cancel}`, { method: 'DELETE' }); toast(refundToast('Đã hủy đặt sân', r.refund_amount)); reload(); });
     }
   }
   else if (d.seriesCancel) {
-    if (confirm('Hủy tất cả các buổi sắp tới của lịch cố định này?')) {
-      run(async () => { const r = await api(`/api/series/${d.seriesCancel}`, { method: 'DELETE' }); toast(`Đã hủy ${r.cancelled} buổi${r.kept.length ? ` · ${r.kept.length} buổi quá sát giờ nên giữ lại` : ''}`); reload(); });
+    if (confirm('Hủy tất cả các buổi sắp tới của lịch cố định này?\n\nCác buổi đã thanh toán online sẽ được ghi vào danh sách cần hoàn tiền.')) {
+      run(async () => { const r = await api(`/api/series/${d.seriesCancel}`, { method: 'DELETE' }); toast(refundToast(`Đã hủy ${r.cancelled} buổi${r.kept.length ? ` · ${r.kept.length} buổi quá sát giờ nên giữ lại` : ''}`, r.refund_amount)); reload(); });
     }
+  }
+  else if (d.refundDone) {
+    const note = prompt('Ghi chú hoàn tiền (gửi kèm cho khách), VD: "Đã chuyển khoản VCB ngày 12/12":', '');
+    if (note !== null) run(async () => { await api(`/api/admin/refunds/${d.refundDone}`, { method: 'PUT', body: { note } }); toast('Đã ghi nhận hoàn tiền và báo cho khách'); loadRefunds(); });
   }
   else if (d.saveCourt) saveCourt(d.saveCourt);
   else if (d.template) downloadTemplate(d.template);
