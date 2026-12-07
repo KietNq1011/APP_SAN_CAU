@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "public": "firebase-public",
+    "rewrites": [
+      { "source": "**", "run": { "serviceId": "sancau", "region": "asia-southeast1" } }
+    ]
+  }
+}

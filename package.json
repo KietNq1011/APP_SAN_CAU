@@ -1,0 +1,19 @@
+{
+  "name": "badminton-booking",
+  "version": "1.0.0",
+  "description": "Đặt sân cầu lông và ghép cặp tìm bạn đánh",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "firebase-admin": "^12.7.0",
+    "web-push": "^3.6.7"
+  }
+}

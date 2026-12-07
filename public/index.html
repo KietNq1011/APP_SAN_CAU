@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SânCầu – Đặt sân & ghép kèo cầu lông</title>
+  <!--og-->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0b5e3a">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SânCầu">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">🏸</span><span>Sân<b>Cầu</b></span></div>
+    <nav id="nav">
+      <button data-view="book">📅 Đặt sân</button>
+      <button data-view="matches">🤝 Tìm kèo</button>
+      <button data-view="learn">🎓 Học cầu lông</button>
+      <button data-view="mine" id="nav-mine" hidden>🗂️ Lịch của tôi</button>
+      <button data-view="admin" id="nav-admin" hidden>⚙️ Quản trị</button>
+    </nav>
+    <button type="button" id="btn-install" class="ghost install-btn" hidden>📲 Cài app</button>
+    <div id="userbox" class="userbox"></div>
+  </header>
+
+  <main>
+    <!-- Booking grid -->
+    <section id="view-book" hidden>
+      <div class="hero hero-banner" id="guest-hero" hidden>
+        <div class="hero-text">
+          <span class="eyebrow">🏸 Cộng đồng cầu lông</span>
+          <h1>Đặt sân thật nhanh.<br><span class="hl">Tìm bạn đánh</span> thật dễ.</h1>
+          <p class="lead">Xem sân trống ngay bên dưới — chỉ cần đăng nhập khi bạn đặt sân.</p>
+        </div>
+        <ul class="features">
+          <li><span>⚡</span><div><b>Xem sân trống tức thì</b><small>Lịch theo giờ, mọi sân trên một bảng</small></div></li>
+          <li><span>🤝</span><div><b>Ghép kèo theo trình độ</b><small>Mới chơi, trung bình hay khá đều có bạn</small></div></li>
+          <li><span>💸</span><div><b>Chia tiền minh bạch</b><small>Tự tính giá mỗi người khi mở kèo</small></div></li>
+        </ul>
+        <div class="court-art" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+      <div class="page-head">
+        <div>
+          <h2>Đặt sân <span id="live-dot" class="live-dot" title="Lịch sân tự cập nhật khi có người đặt">● Trực tiếp</span></h2>
+          <p class="muted">Chọn ngày, khung giờ rồi chọn sân — giá tính theo bảng giá của từng sân theo ngày và giờ.</p>
+        </div>
+      </div>
+
+      <div class="area-bar">
+        <label class="area-pick"><span>📍 Khu vực</span>
+          <select id="area-filter"><option value="">Tất cả khu vực</option></select>
+        </label>
+        <input type="search" id="court-q" placeholder="🔎 Tìm sân theo tên, địa chỉ, quận...">
+        <button type="button" class="ghost near-btn" id="btn-near" aria-pressed="false">📍 Gần tôi</button>
+        <select id="near-radius" hidden aria-label="Bán kính">
+          <option value="0">Mọi khoảng cách</option><option value="3">Trong 3 km</option><option value="5">Trong 5 km</option>
+          <option value="10">Trong 10 km</option><option value="20">Trong 20 km</option>
+        </select>
+        <span id="area-count" class="muted small"></span>
+      </div>
+
+      <div class="step">
+        <span class="step-no">1</span><h3>Chọn ngày</h3>
+        <label class="date-pick">Ngày khác <input type="date" id="book-date"></label>
+      </div>
+      <div id="date-chips" class="chips"></div>
+
+      <div class="step">
+        <span class="step-no">2</span><h3>Chọn giờ</h3>
+        <div id="price-legend" class="legend"></div>
+      </div>
+      <div id="slot-list" class="slot-list"></div>
+      <p id="slot-hint" class="slot-hint"></p>
+
+      <div class="step">
+        <span class="step-no">3</span><h3>Chọn sân</h3>
+        <div class="legend">
+          <span><i class="dot free"></i>Trống</span>
+          <span><i class="dot open"></i>Kèo đang tìm người</span>
+          <span><i class="dot mine"></i>Của bạn</span>
+          <span><i class="dot booked"></i>Đã đặt</span>
+        </div>
+      </div>
+      <div id="court-list" class="court-list"></div>
+
+      <div id="book-bar" class="book-bar">
+        <div id="book-bar-info" class="book-bar-info"></div>
+        <button id="btn-proceed" class="primary big" disabled>Tiến hành đặt sân →</button>
+      </div>
+    </section>
+
+    <!-- Matchmaking -->
+    <section id="view-matches" hidden>
+      <div class="page-head">
+        <div>
+          <h2>Kèo đang mở</h2>
+          <p class="muted">Tham gia một kèo để đánh cùng người chơi khác.</p>
+        </div>
+      </div>
+      <div class="filters">
+        <select id="f-type">
+          <option value="">Tất cả hình thức</option>
+          <option value="single">Đánh đơn</option>
+          <option value="double">Đánh đôi</option>
+        </select>
+        <select id="f-area"><option value="">📍 Mọi khu vực</option></select>
+        <select id="f-level">
+          <option value="">Mọi trình độ</option>
+          <option value="beginner">🌱 Mới chơi</option>
+          <option value="intermediate">🔥 Trung bình</option>
+          <option value="advanced">🏆 Khá / giỏi</option>
+        </select>
+        <label class="check switch"><input type="checkbox" id="f-available" checked><span></span> Chỉ kèo còn chỗ</label>
+      </div>
+      <div id="match-list" class="cards"></div>
+    </section>
+
+
+    <!-- Coaching -->
+    <section id="view-learn" hidden>
+      <div class="page-head">
+        <div>
+          <h2>Học cầu lông</h2>
+          <p class="muted">Khóa học nhóm và buổi 1-1 với giáo viên đã được duyệt. Phụ huynh đăng ký và theo dõi việc học của con.</p>
+        </div>
+      </div>
+      <div class="tabs learn-tabs">
+        <button data-learn-tab="catalog" class="active">📚 Khóa học</button>
+        <button data-learn-tab="students">👧 Học sinh của tôi</button>
+        <button data-learn-tab="teach" id="tab-teach">🧑‍🏫 Dạy học</button>
+      </div>
+
+      <div data-learn-pane="catalog">
+        <h3 class="sub-title">Khóa học nhóm</h3>
+        <div id="course-list" class="cards"></div>
+        <h3 class="sub-title">Buổi học 1-1 / nhóm nhỏ</h3>
+        <div id="private-list" class="cards"></div>
+      </div>
+
+      <div data-learn-pane="students" hidden>
+        <div class="toolbar-row"><button class="primary" data-student-new>+ Thêm hồ sơ học sinh</button>
+          <span class="muted small">Mỗi tài khoản (phụ huynh) quản lý được nhiều học sinh; học sinh không cần số điện thoại riêng.</span></div>
+        <div id="student-list" class="cards"></div>
+        <div id="student-record"></div>
+      </div>
+
+      <div data-learn-pane="teach" hidden>
+        <!-- documents panel is appended below the apply/dashboard blocks -->
+        <div id="teach-apply" hidden>
+          <div class="panel">
+            <h3 class="panel-title">🧑‍🏫 Đăng ký làm giáo viên</h3>
+            <p id="teach-status" class="muted panel-sub"></p>
+            <form id="form-apply" class="stack-form">
+              <label>Giới thiệu bản thân (hiển thị cho phụ huynh) <textarea name="bio" rows="3" maxlength="1000" required placeholder="VD: HLV cầu lông 8 năm, chuyên dạy thiếu nhi..."></textarea></label>
+              <label>Kinh nghiệm giảng dạy <textarea name="experience" rows="2" maxlength="1000" placeholder="Nơi đã dạy, số năm, đối tượng học viên"></textarea></label>
+              <label>Thành tích / chứng chỉ <textarea name="achievements" rows="2" maxlength="1000" placeholder="Huy chương, chứng chỉ HLV..."></textarea></label>
+              <button type="submit" class="primary">Gửi hồ sơ</button>
+            </form>
+          </div>
+        </div>
+        <div id="teach-dash" hidden>
+          <div class="teach-grid">
+            <div class="panel">
+              <h3 class="panel-title">➕ Mở khóa học nhóm</h3>
+              <form id="form-course" class="notify-grid">
+                <label class="span-2">Tên khóa <input name="title" required maxlength="80" placeholder="VD: Khóa cơ bản thiếu nhi"></label>
+                <label class="span-2">Mô tả <textarea name="description" rows="2" maxlength="1000" placeholder="Nội dung, đối tượng, yêu cầu dụng cụ..."></textarea></label>
+                <label>Trình độ <select name="level"><option value="beginner">🌱 Mới chơi</option><option value="intermediate">🔥 Trung bình</option><option value="advanced">🏆 Khá / giỏi</option></select></label>
+                <label>Sân <select name="court_id" data-court-select></select></label>
+                <div class="span-2 weekday-pick"><span>Học vào các ngày</span>
+                  <label class="check"><input type="checkbox" name="weekdays" value="1"> T2</label><label class="check"><input type="checkbox" name="weekdays" value="2"> T3</label><label class="check"><input type="checkbox" name="weekdays" value="3"> T4</label><label class="check"><input type="checkbox" name="weekdays" value="4"> T5</label><label class="check"><input type="checkbox" name="weekdays" value="5"> T6</label><label class="check"><input type="checkbox" name="weekdays" value="6"> T7</label><label class="check"><input type="checkbox" name="weekdays" value="0"> CN</label>
+                </div>
+                <label>Từ giờ <select name="start_hour"><option value="5" >05:00</option><option value="6" >06:00</option><option value="7" >07:00</option><option value="8" >08:00</option><option value="9" >09:00</option><option value="10" >10:00</option><option value="11" >11:00</option><option value="12" >12:00</option><option value="13" >13:00</option><option value="14" >14:00</option><option value="15" >15:00</option><option value="16" >16:00</option><option value="17" selected>17:00</option><option value="18" >18:00</option><option value="19" >19:00</option><option value="20" >20:00</option><option value="21" >21:00</option><option value="22" >22:00</option></select></label>
+                <label>Đến giờ <select name="end_hour"><option value="6" >06:00</option><option value="7" >07:00</option><option value="8" >08:00</option><option value="9" >09:00</option><option value="10" >10:00</option><option value="11" >11:00</option><option value="12" >12:00</option><option value="13" >13:00</option><option value="14" >14:00</option><option value="15" >15:00</option><option value="16" >16:00</option><option value="17" >17:00</option><option value="18" >18:00</option><option value="19" selected>19:00</option><option value="20" >20:00</option><option value="21" >21:00</option><option value="22" >22:00</option><option value="23" >23:00</option><option value="24" >24:00</option></select></label>
+                <label>Ngày bắt đầu <input name="start_date" type="date" required></label>
+                <label>Số buổi <input name="sessions" type="number" min="1" max="60" value="12" required></label>
+                <label>Sĩ số tối đa <input name="capacity" type="number" min="1" max="30" value="8" required></label>
+                <label>Học phí cả khóa (đ) <input name="fee" type="number" min="0" step="1000" value="1500000" required></label>
+                <div class="form-actions"><button type="button" class="ghost" id="btn-course-check">🔎 Kiểm tra lịch sân</button><button type="submit" class="primary">Mở khóa học</button></div>
+              </form>
+              <div id="course-check"></div>
+            </div>
+            <div class="panel">
+              <h3 class="panel-title">➕ Mở buổi 1-1 / nhóm nhỏ</h3>
+              <form id="form-slot" class="notify-grid">
+                <label class="span-2">Tiêu đề <input name="title" maxlength="80" placeholder="VD: Sửa kỹ thuật đập cầu"></label>
+                <label>Ngày <input name="date" type="date" required></label>
+                <label>Sân <select name="court_id" data-court-select></select></label>
+                <label>Từ giờ <select name="start_hour"><option value="5" >05:00</option><option value="6" >06:00</option><option value="7" >07:00</option><option value="8" selected>08:00</option><option value="9" >09:00</option><option value="10" >10:00</option><option value="11" >11:00</option><option value="12" >12:00</option><option value="13" >13:00</option><option value="14" >14:00</option><option value="15" >15:00</option><option value="16" >16:00</option><option value="17" >17:00</option><option value="18" >18:00</option><option value="19" >19:00</option><option value="20" >20:00</option><option value="21" >21:00</option><option value="22" >22:00</option></select></label>
+                <label>Đến giờ <select name="end_hour"><option value="6" >06:00</option><option value="7" >07:00</option><option value="8" >08:00</option><option value="9" selected>09:00</option><option value="10" >10:00</option><option value="11" >11:00</option><option value="12" >12:00</option><option value="13" >13:00</option><option value="14" >14:00</option><option value="15" >15:00</option><option value="16" >16:00</option><option value="17" >17:00</option><option value="18" >18:00</option><option value="19" >19:00</option><option value="20" >20:00</option><option value="21" >21:00</option><option value="22" >22:00</option><option value="23" >23:00</option><option value="24" >24:00</option></select></label>
+                <label>Số học sinh <select name="capacity"><option value="1">1 (1-1)</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+                <label>Học phí buổi (đ) <input name="fee" type="number" min="0" step="1000" value="300000" required></label>
+                <label>Trình độ <select name="level"><option value="beginner">🌱 Mới chơi</option><option value="intermediate">🔥 Trung bình</option><option value="advanced">🏆 Khá / giỏi</option></select></label>
+                <label>Ghi chú <input name="note" maxlength="300" placeholder="Nội dung buổi học"></label>
+                <div class="form-actions"><button type="submit" class="primary">Mở buổi học</button></div>
+              </form>
+            </div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title">📅 Lịch dạy (14 ngày gần đây & sắp tới)</h3>
+            <div id="teach-sessions" class="table-wrap"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title">📚 Khóa học của tôi</h3>
+            <div id="teach-courses" class="table-wrap"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title">🪪 Hồ sơ giáo viên</h3>
+            <form id="form-teacher-profile" class="stack-form">
+              <label>Giới thiệu <textarea name="bio" rows="3" maxlength="1000" required></textarea></label>
+              <label>Kinh nghiệm <textarea name="experience" rows="2" maxlength="1000"></textarea></label>
+              <label>Thành tích <textarea name="achievements" rows="2" maxlength="1000"></textarea></label>
+              <button type="submit" class="ghost">Lưu hồ sơ</button>
+            </form>
+          </div>
+        </div>
+        <div class="panel" id="teach-docs" hidden>
+          <h3 class="panel-title">📎 Chứng chỉ & hình minh chứng danh hiệu</h3>
+          <p class="muted panel-sub">Tải lên chứng chỉ HLV, giấy khen, ảnh huy chương/bảng thành tích... Quản trị viên sẽ xác minh từng file.
+            File <b>đã xác minh</b> và bật <b>“Công khai”</b> sẽ hiển thị cho phụ huynh trên hồ sơ của bạn.</p>
+          <form id="form-doc" class="doc-upload">
+            <label class="span-2">Tên chứng chỉ / danh hiệu <input name="title" required maxlength="120" placeholder="VD: Chứng chỉ HLV cầu lông cấp 1 – Tổng cục TDTT"></label>
+            <label>Loại
+              <select name="kind"><option value="certificate">📜 Chứng chỉ</option><option value="achievement">🏅 Danh hiệu / thành tích</option><option value="other">📄 Khác</option></select>
+            </label>
+            <label class="file-drop" id="doc-drop">
+              <input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+              <span id="doc-file-label">📤 Chọn ảnh (JPG, PNG, WEBP) hoặc PDF · tối đa 5MB</span>
+            </label>
+            <label class="check"><input type="checkbox" name="public" checked> Công khai cho phụ huynh sau khi được xác minh</label>
+            <div class="form-actions"><button type="submit" class="primary" id="btn-doc-upload">Tải lên</button><span class="muted small" id="doc-progress"></span></div>
+          </form>
+          <div id="doc-list" class="doc-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- My schedule -->
+    <section id="view-mine" hidden>
+      <div class="page-head">
+        <div>
+          <h2>Lịch của tôi</h2>
+          <p class="muted">Các sân bạn đã đặt và các kèo bạn tham gia.</p>
+        </div>
+      </div>
+      <div id="my-list" class="cards"></div>
+    </section>
+
+    <!-- Admin -->
+    <section id="view-admin" hidden>
+      <div class="page-head">
+        <div>
+          <h2>Bảng quản trị</h2>
+          <p class="muted">Quản lý sân, lượt đặt, giáo viên, học sinh và người dùng.</p>
+        </div>
+      </div>
+      <div class="tabs admin-tabs" role="tablist">
+        <button data-admin-tab="overview" class="active">📊 Tổng quan</button>
+        <button data-admin-tab="stats">📈 Thống kê</button>
+        <button data-admin-tab="courts">🏟️ Sân cầu</button>
+        <button data-admin-tab="teachers">🧑‍🏫 Giáo viên <span class="tab-badge" id="badge-teachers" hidden></span></button>
+        <button data-admin-tab="students">👧 Học sinh</button>
+        <button data-admin-tab="users">👥 Người dùng</button>
+        <button data-admin-tab="promo">🎟️ Khuyến mãi</button>
+        <button data-admin-tab="settings">⚙️ Cài đặt</button>
+      </div>
+      <div id="admin-stats" class="stats" data-admin-pane="overview"></div>
+      <div data-admin-pane="stats" hidden>
+        <div class="stats-filters">
+          <div class="seg" role="group" aria-label="Khoảng thời gian">
+            <button type="button" data-stats-days="7">7 ngày</button><button type="button" data-stats-days="30" class="active">30 ngày</button><button type="button" data-stats-days="90">90 ngày</button>
+          </div>
+          <span class="muted small" id="stats-range"></span>
+        </div>
+        <div id="stats-body">
+          <div class="panel"><div id="stats-figures" class="stats-figures"></div></div>
+          <div class="panel">
+            <h3 class="panel-title">Khách truy cập theo ngày</h3>
+            <p class="muted panel-sub">Số khách khác nhau mở trang mỗi ngày (mỗi trình duyệt tính là một khách).</p>
+            <div id="stats-line" class="line-chart"></div>
+            <details class="table-toggle"><summary>Xem dạng bảng</summary><div class="table-wrap"><table id="stats-daily-table" class="data mini"></table></div></details>
+          </div>
+          <div class="stats-grid">
+            <div class="panel">
+              <h3 class="panel-title">Phễu đặt sân</h3>
+              <p class="muted panel-sub">Bao nhiêu khách đi tới từng bước (% so với số khách vào trang).</p>
+              <div id="stats-funnel" class="funnel"></div>
+            </div>
+            <div class="panel">
+              <h3 class="panel-title">Khách đến từ đâu</h3>
+              <p class="muted panel-sub">Theo lần đầu ghé trang. Gắn <code>?utm_source=zalo&amp;utm_campaign=khai-truong</code> vào link quảng cáo để tách từng chiến dịch.</p>
+              <div class="table-wrap"><table id="stats-sources" class="data mini"></table></div>
+            </div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title">Sân được quan tâm</h3>
+            <div class="table-wrap"><table id="stats-courts" class="data mini"></table></div>
+          </div>
+          <p class="muted small">Dữ liệu ẩn danh: mỗi trình duyệt có một mã ngẫu nhiên, không lưu địa chỉ IP. Trình duyệt bật “Do Not Track” / GPC không được thống kê. Chỉ tính từ khi tính năng này được bật.</p>
+        </div>
+      </div>
+      <div class="panel" data-admin-pane="courts" id="panel-court-stats">
+        <div class="panel-head">
+          <h3 class="panel-title">📈 Hiệu suất từng sân</h3>
+          <div class="day-nav">
+            <select id="court-range">
+              <option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option>
+              <option value="month">Tháng này</option><option value="next7">7 ngày tới</option>
+            </select>
+          </div>
+        </div>
+        <p class="muted panel-sub" id="court-range-label"></p>
+        <div id="court-stats" class="court-stats"></div>
+      </div>
+      <div class="panel" data-admin-pane="overview" id="panel-timeline">
+        <div class="panel-head">
+          <h3 class="panel-title">🗓️ Lịch theo giờ</h3>
+          <div class="day-nav">
+            <button type="button" class="ghost icon-btn" data-day-shift="-1" aria-label="Ngày trước">‹</button>
+            <input type="date" id="admin-date">
+            <button type="button" class="ghost icon-btn" data-day-shift="1" aria-label="Ngày sau">›</button>
+            <button type="button" class="ghost" data-day-today>Hôm nay</button>
+          </div>
+        </div>
+        <div id="timeline-summary" class="timeline-summary"></div>
+        <div class="timeline-wrap"><table id="admin-timeline" class="timeline"></table></div>
+        <div class="legend timeline-legend">
+          <span><i class="dot booked-solid"></i>Đặt riêng</span>
+          <span><i class="dot open"></i>Kèo còn chỗ</span>
+          <span><i class="dot full"></i>Kèo đủ người</span>
+          <span><i class="dot free"></i>Trống</span>
+          <span><i class="dot booked"></i>Đóng cửa / đã qua</span>
+        </div>
+      </div>
+      <div class="panel" data-admin-pane="courts">
+        <h3 class="panel-title">🏟️ Quản lý sân</h3>
+        <form id="form-court" class="inline-form">
+          <input name="name" placeholder="Tên sân" required maxlength="50">
+          <input name="price" type="number" min="0" step="1000" placeholder="Giá mặc định / giờ (đ)" required>
+          <label class="inline-label">Mở <select name="open_hour" id="court-open"></select></label>
+          <label class="inline-label">Đóng <select name="close_hour" id="court-close"></select></label>
+          <button type="submit" class="primary">+ Thêm sân</button>
+        </form>
+        <div class="table-wrap"><table id="admin-courts" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="courts">
+        <h3 class="panel-title">⭐ Đánh giá sân</h3>
+        <p class="muted panel-sub">Chỉ người đã chơi ở sân (lượt đặt đã diễn ra) mới đánh giá được. Đánh giá 1–2★ sẽ báo cho quản trị viên. Ẩn đánh giá vi phạm (spam, xúc phạm); phản hồi hiện công khai dưới đánh giá.</p>
+        <div class="table-wrap"><table id="admin-reviews" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="courts">
+        <h3 class="panel-title">📊 Đồng bộ giờ & bảng giá từ Google Sheet</h3>
+        <p class="muted panel-sub">Dán link Google Sheet, bấm “Xem trước” để kiểm tra, rồi “Áp dụng”. Sheet sẽ thay toàn bộ giờ mở cửa và bảng giá hiện tại.</p>
+        <form id="form-sheet" class="inline-form">
+          <input name="url" id="sheet-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." required>
+          <button type="submit" class="ghost" id="btn-sheet-preview">👁 Xem trước</button>
+          <button type="button" class="primary" id="btn-sheet-apply" disabled>✓ Áp dụng</button>
+        </form>
+        <p id="sheet-status" class="sheet-status"></p>
+        <details class="sheet-guide">
+          <summary>📘 Cách chuẩn bị Google Sheet</summary>
+          <ol>
+            <li>Tải <b>file mẫu Excel</b> bên dưới, điền giờ &amp; giá, rồi tải lên Google Drive và mở bằng Google Sheets (giữ nguyên 2 tab <code>San</code> và <code>BangGia</code>).</li>
+            <li>Bấm <b>Chia sẻ</b> → “Quyền truy cập chung”: <b>Bất kỳ ai có đường liên kết</b> → vai trò <b>Người xem</b>.</li>
+            <li>Sao chép link trên thanh địa chỉ và dán vào ô phía trên.</li>
+          </ol>
+          <div class="guide-grid">
+            <div>
+              <h4>Tab <code>San</code></h4>
+              <table class="data mini"><thead><tr><th>Tên sân</th><th>Mở cửa</th><th>Đóng cửa</th><th>Giá mặc định</th><th>Hoạt động</th></tr></thead>
+                <tbody><tr><td>Sân 1</td><td>6</td><td>22</td><td>80000</td><td>Có</td></tr><tr><td>Sân 4 (VIP)</td><td>8</td><td>23</td><td>150000</td><td>Có</td></tr></tbody></table>
+              <p class="muted">Giờ ghi dạng <code>6</code> hoặc <code>06:00</code>; “Đóng cửa 23” nghĩa là khung cuối là 22:00–23:00. Sân không có trong tab sẽ bị ẩn (không xóa).</p>
+            </div>
+            <div>
+              <h4>Tab <code>BangGia</code></h4>
+              <table class="data mini"><thead><tr><th>Sân</th><th>Ngày</th><th>Từ giờ</th><th>Đến giờ</th><th>Giá</th></tr></thead>
+                <tbody><tr><td>Sân 1</td><td>T2-T6</td><td>6</td><td>17</td><td>80000</td></tr><tr><td>Sân 1</td><td>T2-T6</td><td>17</td><td>22</td><td>100000</td></tr><tr><td>Sân 1</td><td>T7-CN</td><td>6</td><td>22</td><td>110000</td></tr></tbody></table>
+              <p class="muted">Ngày: <code>T2-T6</code>, <code>T7-CN</code> hoặc <code>Mọi ngày</code> (T2-T6/T7-CN được ưu tiên hơn Mọi ngày). Giờ nào không có dòng giá sẽ dùng Giá mặc định.</p>
+            </div>
+          </div>
+          <div class="guide-actions">
+            <a class="btn-link primary" href="templates/Mau_Gio_BangGia_SanCau.xlsx" download>⬇ Tải file mẫu Excel (.xlsx)</a>
+            <button type="button" class="ghost" data-template="San">⬇ Tải mẫu San.csv</button>
+            <button type="button" class="ghost" data-template="BangGia">⬇ Tải mẫu BangGia.csv</button>
+          </div>
+        </details>
+        <div id="sheet-preview"></div>
+        <h4 class="sub-title">Bảng giá đang áp dụng</h4>
+        <div class="table-wrap"><table id="admin-prices" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="teachers" id="panel-teachers">
+        <h3 class="panel-title">🧑‍🏫 Giáo viên</h3>
+        <p class="muted panel-sub">Duyệt hồ sơ, xác minh minh chứng, xem thống kê giảng dạy. Bấm tên giáo viên để xem lớp và lịch dạy.</p>
+        <div class="filters inline">
+          <input type="search" id="teacher-q" placeholder="🔎 Tìm theo tên, email, SĐT">
+          <select id="teacher-status"><option value="">Mọi trạng thái</option><option value="pending">Chờ duyệt</option><option value="approved">Đã duyệt</option><option value="rejected">Từ chối</option><option value="suspended">Tạm ngưng</option></select>
+        </div>
+        <div class="table-wrap"><table id="admin-teachers" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="settings" id="panel-payment">
+        <h3 class="panel-title">💳 Thanh toán online (VNPay)</h3>
+        <p class="muted panel-sub">Khi bật, khách phải thanh toán tiền cọc qua VNPay để giữ sân; quá thời gian giữ chỗ mà chưa thanh toán thì lượt đặt tự hủy. Admin đặt sân không cần thanh toán.</p>
+        <form id="form-payment" class="notify-grid">
+          <label class="check switch pay-toggle"><input type="checkbox" name="enabled"><span></span> Bật thanh toán online</label>
+          <label>Môi trường
+            <select name="mode"><option value="sandbox">Sandbox (thử nghiệm)</option><option value="production">Production (thật)</option></select>
+          </label>
+          <label>Mã website (vnp_TmnCode) <input name="tmn_code" autocomplete="off" placeholder="VD: ABCD1234"></label>
+          <label>Hash secret (vnp_HashSecret)
+            <input name="hash_secret" type="password" autocomplete="off" placeholder="Chuỗi bí mật VNPay cấp">
+            <small class="field-hint" id="pay-secret-hint"></small>
+          </label>
+          <label>Tỷ lệ đặt cọc (%) <input name="deposit_percent" type="number" min="10" max="100" step="5"></label>
+          <label>Thời gian giữ chỗ chờ thanh toán (phút) <input name="hold_minutes" type="number" min="5" max="60" step="1"></label>
+          <label class="span-2">Địa chỉ website công khai (để VNPay gọi về)
+            <input name="public_base_url" type="url" placeholder="https://sancau.vn — để trống sẽ dùng địa chỉ đang truy cập">
+          </label>
+          <div class="form-actions"><button type="submit" class="primary">💾 Lưu cài đặt thanh toán</button><span id="pay-state" class="muted"></span></div>
+        </form>
+        <div class="pay-urls" id="pay-urls"></div>
+        <h4 class="sub-title">Giao dịch gần đây</h4>
+        <div class="table-wrap"><table id="payment-log" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="settings" id="panel-push">
+        <h3 class="panel-title">📱 Thông báo đẩy trên điện thoại / máy tính</h3>
+        <p class="muted panel-sub">Người chơi bấm 🔔 → “Bật thông báo trên thiết bị này”. Mọi thông báo trong chuông (đặt sân, kèo, nhắc giờ chơi, mã quà...) sẽ hiện cả khi đã đóng trang. Cần website chạy <b>HTTPS</b> (localhost được miễn). iPhone cần iOS 16.4+ và phải “Thêm vào MH chính” trước.</p>
+        <form id="form-push" class="policy-grid">
+          <label class="check switch span-3"><input type="checkbox" name="enabled"><span></span> Bật gửi thông báo đẩy</label>
+          <label class="span-2">Liên hệ của bên gửi (bắt buộc với dịch vụ đẩy) <input name="subject" placeholder="mailto:lienhe@ten-mien-cua-ban.vn"></label>
+          <p id="push-stats" class="muted small"></p>
+          <div class="form-actions"><button type="submit" class="primary">💾 Lưu</button></div>
+        </form>
+      </div>
+      <div class="panel" data-admin-pane="settings" id="panel-policy">
+        <h3 class="panel-title">📜 Quy định đặt sân</h3>
+        <p class="muted panel-sub">Áp dụng cho người chơi (admin không bị giới hạn). Nhập <b>0</b> = không giới hạn.</p>
+        <form id="form-policy" class="policy-grid">
+          <label>Hủy trước giờ chơi ít nhất (giờ) <input name="cancel_hours" type="number" min="0" max="720" step="1"></label>
+          <label>Số lượt đặt sắp tới tối đa / người <input name="max_active" type="number" min="0" max="720" step="1"></label>
+          <label>Số giờ tối đa / lượt đặt <input name="max_hours" type="number" min="0" max="24" step="1"></label>
+          <label>Nhận đặt trước tối đa (ngày) <input name="max_days_ahead" type="number" min="0" max="720" step="1"></label>
+          <label class="check switch span-3"><input type="checkbox" name="require_phone_otp"><span></span> Bắt buộc xác thực số điện thoại (OTP) khi đăng ký</label>
+          <div class="form-actions"><button type="submit" class="primary">💾 Lưu quy định</button></div>
+        </form>
+      </div>
+      <div class="panel" data-admin-pane="settings" id="panel-notify">
+        <h3 class="panel-title">🔔 Thông báo cho bên sân (Telegram & Webhook)</h3>
+        <p class="muted panel-sub">Khi có <b>đặt sân mới, hủy sân, người vào/rời kèo, kèo đủ người</b> — hệ thống gửi ngay tới nơi nhận chung và nơi nhận riêng của sân đó. Lỗi mạng sẽ tự gửi lại tối đa 3 lần.</p>
+        <form id="form-notify" class="notify-grid">
+          <label>Telegram bot token
+            <input name="telegram_bot_token" type="password" autocomplete="off" placeholder="123456789:AA...">
+            <small class="field-hint" id="token-hint"></small>
+          </label>
+          <label>Telegram chat ID — nhận chung
+            <span class="input-row">
+              <input name="telegram_chat" placeholder="-1001234567890">
+              <button type="button" class="ghost" data-test-channel="telegram">Gửi thử</button>
+            </span>
+          </label>
+          <label>Webhook URL — nhận chung
+            <span class="input-row">
+              <input name="webhook_url" type="url" placeholder="https://he-thong-cua-san.vn/webhook">
+              <button type="button" class="ghost" data-test-channel="webhook">Gửi thử</button>
+            </span>
+          </label>
+          <label>Webhook secret (ký HMAC-SHA256)
+            <span class="input-row">
+              <input id="webhook-secret" readonly>
+              <button type="button" class="ghost" id="btn-copy-secret">Sao chép</button>
+              <button type="button" class="ghost" id="btn-regen-secret">Tạo mới</button>
+            </span>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="primary">💾 Lưu cài đặt</button>
+            <button type="button" class="ghost" id="btn-find-chats">🔎 Tìm chat ID Telegram</button>
+          </div>
+        </form>
+        <div id="telegram-chats"></div>
+        <details class="sheet-guide">
+          <summary>📘 Cách tạo bot Telegram & kết nối webhook</summary>
+          <ol>
+            <li>Mở Telegram, chat với <b>@BotFather</b> → gõ <code>/newbot</code> → đặt tên → nhận <b>bot token</b>, dán vào ô trên và bấm Lưu.</li>
+            <li>Thêm bot vào <b>nhóm Telegram</b> của bên sân (hoặc nhắn trực tiếp cho bot), rồi gửi một tin bất kỳ trong nhóm.</li>
+            <li>Bấm <b>🔎 Tìm chat ID Telegram</b> → chọn nhóm vừa hiện ra → dán vào ô “nhận chung” hoặc vào dòng của từng sân bên dưới → <b>Gửi thử</b>.</li>
+            <li><b>Webhook</b>: hệ thống bên sân cần một địa chỉ nhận <code>POST</code> JSON. Mỗi request có header
+              <code>X-SanCau-Event</code>, <code>X-SanCau-Delivery</code> và <code>X-SanCau-Signature: sha256=&lt;HMAC-SHA256(secret, body)&gt;</code> để xác thực. Trả về HTTP 2xx là thành công.</li>
+          </ol>
+          <p class="muted">Sự kiện: <code>booking.created</code>, <code>booking.cancelled</code>, <code>match.player_joined</code>, <code>match.player_left</code>, <code>match.full</code>, <code>test</code>.
+            Dữ liệu gồm sân, ngày, giờ bắt đầu/kết thúc, tổng tiền, tên + SĐT + email người đặt, thông tin kèo.</p>
+        </details>
+        <h4 class="sub-title">Nơi nhận riêng của từng sân</h4>
+        <div class="table-wrap"><table id="notify-courts" class="data"></table></div>
+        <h4 class="sub-title">Lịch sử gửi gần đây</h4>
+        <div class="table-wrap"><table id="notify-log" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="overview">
+        <div class="panel-head">
+          <h3 class="panel-title">📋 Danh sách lượt đặt <span class="muted" id="admin-date-label"></span></h3>
+        </div>
+        <div class="table-wrap"><table id="admin-bookings" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="promo" hidden>
+        <h3 class="panel-title">🎟️ Mã giảm giá</h3>
+        <p class="muted panel-sub">Tạo mã cho chương trình khuyến mãi. Bật “Hiện cho khách” để mã xuất hiện ngay trong hộp đặt sân; tắt để chỉ ai biết mã mới dùng được (VD: in trên banner, gửi trong nhóm Zalo).</p>
+        <form id="form-voucher" class="voucher-grid">
+          <input type="hidden" name="id">
+          <label>Mã <input name="code" required maxlength="24" placeholder="VD: KHAITRUONG" style="text-transform:uppercase"></label>
+          <label>Kiểu giảm <select name="type"><option value="percent">Giảm theo %</option><option value="fixed">Giảm số tiền</option></select></label>
+          <label>Mức giảm <input name="value" type="number" min="1" required placeholder="VD: 20 (%) hoặc 30000"></label>
+          <label>Giảm tối đa (đ, 0 = không giới hạn) <input name="max_discount" type="number" min="0" step="1000" value="0"></label>
+          <label>Đơn tối thiểu (đ) <input name="min_amount" type="number" min="0" step="1000" value="0"></label>
+          <label>Áp dụng cho <select name="applies_to"><option value="booking">Đặt sân</option><option value="course">Học phí</option><option value="all">Cả hai</option></select></label>
+          <label>Từ ngày <input name="valid_from" type="date"></label>
+          <label>Đến ngày <input name="valid_to" type="date"></label>
+          <label>Tổng lượt dùng (0 = không giới hạn) <input name="usage_limit" type="number" min="0" value="0"></label>
+          <label>Lượt / người (0 = không giới hạn) <input name="per_user_limit" type="number" min="0" value="1"></label>
+          <label class="span-2">Mô tả hiện cho khách (tùy chọn) <input name="description" maxlength="200" placeholder="Để trống = tự tạo từ điều kiện"></label>
+          <label class="check switch"><input type="checkbox" name="first_booking_only"><span></span> Chỉ lượt đặt đầu tiên</label>
+          <label class="check switch"><input type="checkbox" name="listed"><span></span> Hiện cho khách</label>
+          <label class="check switch"><input type="checkbox" name="active" checked><span></span> Đang bật</label>
+          <div class="form-actions"><button type="submit" class="primary" id="btn-voucher-save">➕ Tạo mã</button><button type="button" class="ghost" id="btn-voucher-reset" hidden>Hủy sửa</button></div>
+        </form>
+        <div class="table-wrap"><table id="admin-vouchers" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="promo" hidden>
+        <h3 class="panel-title">🎁 Giới thiệu bạn bè</h3>
+        <p class="muted panel-sub">Mỗi người dùng có một link giới thiệu riêng. Bạn mới đăng ký qua link nhận mã chào mừng (dùng cho lượt đặt đầu tiên); người giới thiệu nhận mã cảm ơn khi bạn đó <b>đặt sân thành công lần đầu</b>. Số tiền = 0 thì không tặng mã.</p>
+        <form id="form-referral" class="policy-grid">
+          <label class="check switch span-3"><input type="checkbox" name="enabled"><span></span> Bật chương trình giới thiệu</label>
+          <label>Quà cho bạn mới (đ) <input name="friend_amount" type="number" min="0" step="1000"></label>
+          <label>Quà cho người giới thiệu (đ) <input name="referrer_amount" type="number" min="0" step="1000"></label>
+          <label>Hạn dùng mã quà (ngày) <input name="valid_days" type="number" min="1" max="365"></label>
+          <div class="form-actions"><button type="submit" class="primary">💾 Lưu</button></div>
+        </form>
+        <div id="referral-top"></div>
+      </div>
+      <div class="panel" data-admin-pane="users">
+        <h3 class="panel-title">👥 Người dùng</h3>
+        <div class="filters inline">
+          <input type="search" id="user-q" placeholder="🔎 Tìm theo tên, email, SĐT">
+          <select id="user-role"><option value="">Tất cả</option><option value="admin">Quản trị viên</option><option value="teacher">Giáo viên</option><option value="parent">Có hồ sơ học sinh</option><option value="locked">Đã khóa</option></select>
+        </div>
+        <div class="table-wrap"><table id="admin-users" class="data"></table></div>
+      </div>
+      <div class="panel" data-admin-pane="students" id="panel-students">
+        <h3 class="panel-title">👧 Học sinh</h3>
+        <p class="muted panel-sub">Tất cả hồ sơ học sinh do phụ huynh tạo. Bấm “Chi tiết” để xem lớp, điểm danh, nhận xét, ghi nhận học phí.</p>
+        <div class="filters inline">
+          <input type="search" id="student-q" placeholder="🔎 Tìm theo tên học sinh, phụ huynh, SĐT">
+          <select id="student-filter"><option value="">Tất cả</option><option value="active">Đang học</option><option value="unpaid">Chưa đóng đủ học phí</option><option value="none">Chưa đăng ký lớp</option></select>
+        </div>
+        <div class="table-wrap"><table id="admin-students" class="data"></table></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlg-book">
+    <form id="form-book">
+      <div class="dlg-head">
+        <span class="dlg-icon">🏸</span>
+        <h3>Xác nhận đặt sân</h3>
+      </div>
+      <div id="book-summary" class="summary"></div>
+      <div class="book-repeat">
+        <label class="check switch"><input type="checkbox" id="book-repeat"><span></span> 🔁 Đặt cố định hằng tuần</label>
+        <label id="book-weeks-wrap" hidden>trong <select id="book-weeks"></select></label>
+      </div>
+      <p id="book-repeat-info" class="muted small" hidden></p>
+      <div class="voucher-box">
+        <span class="input-row"><input id="book-voucher" maxlength="24" placeholder="🎟️ Mã giảm giá (nếu có)" autocomplete="off"><button type="button" class="ghost" id="btn-book-voucher">Áp dụng</button></span>
+        <div id="book-voucher-chips" class="voucher-chips"></div>
+        <p id="book-voucher-msg" class="voucher-msg" hidden></p>
+      </div>
+      <div id="book-total" class="summary total-box"></div>
+      <label class="check switch"><input type="checkbox" id="book-open"><span></span> Mở kèo – tìm người đánh cùng</label>
+      <fieldset id="book-match" disabled>
+        <div class="row">
+          <label>Hình thức
+            <select id="book-type">
+              <option value="double">Đánh đôi (4 người)</option>
+              <option value="single">Đánh đơn (2 người)</option>
+            </select>
+          </label>
+          <label>Trình độ
+            <select id="book-level">
+              <option value="beginner">🌱 Mới chơi</option>
+              <option value="intermediate">🔥 Trung bình</option>
+              <option value="advanced">🏆 Khá / giỏi</option>
+            </select>
+          </label>
+        </div>
+        <label>Ghi chú <input id="book-note" maxlength="200" placeholder="VD: chia tiền sân, mang cầu Thành Công..."></label>
+        <p id="book-split" class="split"></p>
+      </fieldset>
+      <p id="book-policy" class="policy-note" hidden></p>
+      <p id="book-pay" class="pay-note" hidden></p>
+      <menu>
+        <button type="button" id="book-cancel" class="ghost">Hủy</button>
+        <button type="submit" class="primary">Xác nhận đặt</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-auth">
+    <div class="auth-card">
+      <div class="dlg-head">
+        <span class="dlg-icon">🔐</span>
+        <div>
+          <h3 id="auth-title">Đăng nhập</h3>
+          <p class="muted" id="auth-reason"></p>
+        </div>
+        <button type="button" class="icon-btn" id="auth-close" aria-label="Đóng">✕</button>
+      </div>
+      <div class="tabs">
+        <button data-auth="login" class="active">Đăng nhập</button>
+        <button data-auth="register">Đăng ký</button>
+      </div>
+      <form id="form-login">
+        <label>Email <input name="email" type="email" required autocomplete="email" placeholder="ban@email.com"></label>
+        <label>Mật khẩu <input name="password" type="password" required autocomplete="current-password" placeholder="••••••"></label>
+        <button type="submit" class="primary big">Đăng nhập</button>
+        <p class="switch-hint"><a href="#" data-auth-link="forgot">Quên mật khẩu?</a> · Chưa có tài khoản? <a href="#" data-auth-link="register">Đăng ký ngay</a></p>
+      </form>
+      <form id="form-register" hidden>
+        <p id="reg-ref" class="ref-banner" hidden></p>
+        <input type="hidden" name="ref" id="reg-ref-code">
+        <label>Họ tên <input name="name" required maxlength="50" placeholder="Nguyễn Văn A"></label>
+        <label>Email <input name="email" type="email" required autocomplete="email" placeholder="ban@email.com"></label>
+        <label>Số điện thoại
+          <input name="phone" id="reg-phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="VD: 0912 345 678">
+          <small class="field-hint" id="reg-phone-hint">Số di động Việt Nam 10 số (có thể nhập +84)</small>
+        </label>
+        <div id="reg-otp" class="reg-otp">
+          <button type="button" class="ghost" data-send-otp="register">📩 Gửi mã xác thực</button>
+          <p class="otp-dev" data-otp-dev="register" hidden></p>
+          <label>Mã xác thực (6 số) <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Nhập 6 số"></label>
+        </div>
+        <label>Mật khẩu <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự"></label>
+        <label>Trình độ
+          <select name="level">
+            <option value="beginner">🌱 Mới chơi</option>
+            <option value="intermediate">🔥 Trung bình</option>
+            <option value="advanced">🏆 Khá / giỏi</option>
+          </select>
+        </label>
+
+        <label class="check terms-check"><input type="checkbox" id="reg-terms"> <span>Tôi đồng ý với <a href="#" data-open-terms="terms">Điều khoản sử dụng</a> và <a href="#" data-open-terms="privacy">Chính sách bảo mật</a></span></label>
+        <button type="submit" class="primary big">Tạo tài khoản</button>
+        <p class="switch-hint">Đã có tài khoản? <a href="#" data-auth-link="login">Đăng nhập</a></p>
+      </form>
+
+      <form id="form-forgot" hidden>
+        <p class="muted">Nhập số điện thoại đã đăng ký, chúng tôi sẽ gửi mã xác thực để đặt lại mật khẩu.</p>
+        <label>Số điện thoại
+          <span class="input-row">
+            <input name="phone" type="tel" inputmode="tel" required placeholder="VD: 0912 345 678">
+            <button type="button" class="ghost" data-send-otp="forgot">Gửi mã</button>
+          </span>
+        </label>
+        <p class="otp-dev" data-otp-dev="forgot" hidden></p>
+        <label>Mã xác thực (6 số) <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required placeholder="Nhập 6 số"></label>
+        <label>Mật khẩu mới <input name="password" type="password" minlength="6" required autocomplete="new-password" placeholder="Tối thiểu 6 ký tự"></label>
+        <button type="submit" class="primary big">Đặt lại mật khẩu</button>
+        <p class="switch-hint"><a href="#" data-auth-link="login">← Quay lại đăng nhập</a></p>
+      </form>
+      <p class="error" id="auth-error"></p>
+    </div>
+  </dialog>
+
+  <!-- TODO: thay thông tin liên hệ mẫu dưới đây bằng thông tin thật của sân -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="brand"><span class="logo">🏸</span><span>Sân<b>Cầu</b></span></div>
+        <p>Đặt sân cầu lông và ghép kèo tìm bạn đánh, nhanh chóng và minh bạch.</p>
+        <div class="socials">
+          <a href="https://zalo.me/0900000000" target="_blank" rel="noopener" aria-label="Zalo">Zalo</a>
+          <a href="https://facebook.com/" target="_blank" rel="noopener" aria-label="Facebook">Facebook</a>
+        </div>
+      </div>
+      <div class="footer-col">
+        <h4>Liên hệ</h4>
+        <ul class="contact-list">
+          <li><span>📍</span><span>123 Đường Mẫu, Phường Mẫu, Quận Mẫu, TP. Hồ Chí Minh</span></li>
+          <li><span>📞</span><a href="tel:0900000000">Hotline: 0900 000 000</a></li>
+          <li><span>✉️</span><a href="mailto:lienhe@sancau.vn">lienhe@sancau.vn</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Giờ mở cửa</h4>
+        <ul class="contact-list">
+          <li><span>🕕</span><span>Thứ 2 – Chủ nhật: 06:00 – 22:00</span></li>
+          <li><span>💳</span><span>Thanh toán tại quầy / chuyển khoản</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">© <span id="year"></span> SânCầu. Mọi quyền được bảo lưu.</div>
+  </footer>
+
+
+  <dialog id="dlg-profile">
+    <div class="auth-card">
+      <div class="dlg-head">
+        <span class="dlg-icon">👤</span>
+        <div><h3>Tài khoản của tôi</h3><p class="muted" id="profile-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-profile" aria-label="Đóng">✕</button>
+      </div>
+      <div class="tabs">
+        <button data-profile-tab="info" class="active">Thông tin</button>
+        <button data-profile-tab="phone">Số điện thoại</button>
+        <button data-profile-tab="password">Mật khẩu</button>
+        <button data-profile-tab="offers">🎁 Ưu đãi</button>
+      </div>
+      <form id="form-profile" data-profile-pane="info">
+        <label>Họ tên <input name="name" required maxlength="50"></label>
+        <label>Trình độ
+          <select name="level">
+            <option value="beginner">🌱 Mới chơi</option>
+            <option value="intermediate">🔥 Trung bình</option>
+            <option value="advanced">🏆 Khá / giỏi</option>
+          </select>
+        </label>
+        <button type="submit" class="primary big">Lưu thông tin</button>
+      </form>
+      <form id="form-phone" data-profile-pane="phone" hidden>
+        <p class="muted">Số hiện tại: <b id="profile-phone"></b></p>
+        <label>Số điện thoại mới
+          <span class="input-row">
+            <input name="phone" type="tel" inputmode="tel" required placeholder="VD: 0987 654 321">
+            <button type="button" class="ghost" data-send-otp="phone">Gửi mã</button>
+          </span>
+        </label>
+        <p class="otp-dev" data-otp-dev="phone" hidden></p>
+        <label>Mã xác thực (6 số) <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required placeholder="Nhập 6 số"></label>
+        <button type="submit" class="primary big">Đổi số điện thoại</button>
+      </form>
+      <form id="form-password" data-profile-pane="password" hidden>
+        <label>Mật khẩu hiện tại <input name="current" type="password" required autocomplete="current-password"></label>
+        <label>Mật khẩu mới <input name="next" type="password" minlength="6" required autocomplete="new-password" placeholder="Tối thiểu 6 ký tự"></label>
+        <label>Nhập lại mật khẩu mới <input name="confirm" type="password" minlength="6" required autocomplete="new-password"></label>
+        <button type="submit" class="primary big">Đổi mật khẩu</button>
+        <p class="muted small">Đổi mật khẩu sẽ đăng xuất tài khoản trên các thiết bị khác.</p>
+      </form>
+      <div data-profile-pane="offers" id="profile-offers" hidden></div>
+      <p class="error" id="profile-error"></p>
+    </div>
+  </dialog>
+
+  <div id="notice-panel" class="notice-panel" hidden>
+    <div class="notice-head"><b>Thông báo</b><button type="button" class="link-btn plain" id="btn-notice-read">Đánh dấu đã đọc</button></div>
+    <div id="push-box" class="push-box" hidden></div>
+    <div id="notice-list" class="notice-list"></div>
+  </div>
+
+  <dialog id="dlg-terms">
+    <div class="terms-card">
+      <div class="dlg-head">
+        <span class="dlg-icon">📄</span>
+        <h3 id="terms-title">Điều khoản sử dụng</h3>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-terms" aria-label="Đóng">✕</button>
+      </div>
+      <p class="terms-warning">⚠️ Nội dung MẪU — cần được doanh nghiệp/luật sư rà soát và chỉnh sửa trước khi sử dụng chính thức.</p>
+      <div class="terms-body" data-terms="terms">
+        <h4>1. Tài khoản</h4>
+        <p>Bạn cung cấp họ tên, email và số điện thoại chính xác; chịu trách nhiệm bảo mật mật khẩu và mọi hoạt động trên tài khoản.</p>
+        <h4>2. Đặt sân & hủy sân</h4>
+        <p>Lượt đặt được xác nhận khi hệ thống báo “Đặt sân thành công” (và đã thanh toán nếu sân yêu cầu thanh toán online). Việc hủy sân và hoàn tiền cọc theo quy định hiển thị khi đặt sân và quy định riêng của từng sân.</p>
+        <h4>3. Ghép kèo</h4>
+        <p>Người mở kèo và người tham gia tự thỏa thuận việc chia chi phí. Hãy tôn trọng người chơi khác; đánh giá trình độ cần trung thực.</p>
+        <h4>4. Hành vi bị cấm</h4>
+        <p>Đặt sân ảo, giữ chỗ không sử dụng nhiều lần, dùng thông tin của người khác, gây rối tại sân. Chúng tôi có thể tạm khóa tài khoản vi phạm.</p>
+      </div>
+      <div class="terms-body" data-terms="privacy" hidden>
+        <h4>1. Dữ liệu thu thập</h4>
+        <p>Họ tên, email, số điện thoại, trình độ, lịch sử đặt sân/ghép kèo và đánh giá giữa người chơi.</p>
+        <p>Thống kê truy cập ẩn danh: một mã ngẫu nhiên lưu trong trình duyệt, nguồn truy cập (VD: Facebook, Zalo) và các bước đặt sân — không lưu địa chỉ IP. Trình duyệt bật “Do Not Track” hoặc GPC sẽ không được thống kê.</p>
+        <h4>2. Mục đích sử dụng</h4>
+        <p>Xác nhận và nhắc lịch đặt sân; <b>chia sẻ tên, số điện thoại, email của người đặt cho đơn vị quản lý sân được đặt</b> để liên hệ khi cần; ghép kèo phù hợp trình độ; xử lý thanh toán qua cổng thanh toán.</p>
+        <h4>3. Chia sẻ với bên thứ ba</h4>
+        <p>Đơn vị quản lý sân, cổng thanh toán (VNPay) và nhà cung cấp tin nhắn (SMS/Telegram) chỉ trong phạm vi cần thiết để cung cấp dịch vụ.</p>
+        <h4>4. Quyền của bạn</h4>
+        <p>Xem và sửa thông tin trong mục “Tài khoản của tôi”; yêu cầu xóa tài khoản qua thông tin liên hệ ở cuối trang.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-rate">
+    <div class="terms-card">
+      <div class="dlg-head">
+        <span class="dlg-icon">⭐</span>
+        <div><h3>Đánh giá người chơi</h3><p class="muted" id="rate-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-rate" aria-label="Đóng">✕</button>
+      </div>
+      <p class="muted small">Chấm trình độ thực tế của từng người (1 = mới tập, 5 = rất giỏi). Tên người chấm được giữ kín.</p>
+      <div id="rate-list" class="rate-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-enroll">
+    <form id="form-enroll" class="terms-card">
+      <div class="dlg-head"><span class="dlg-icon">🎓</span><div><h3>Đăng ký học</h3><p class="muted" id="enroll-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-enroll" aria-label="Đóng">✕</button></div>
+      <div id="enroll-summary" class="summary"></div>
+      <label>Đăng ký cho học sinh <select name="student_id" id="enroll-student" required></select></label>
+      <p class="muted small">Chưa có hồ sơ? <a href="#" data-student-new-link>Thêm học sinh</a></p>
+      <div class="voucher-box">
+        <span class="input-row"><input id="enroll-voucher" maxlength="24" placeholder="🎟️ Mã giảm giá học phí (nếu có)" autocomplete="off"><button type="button" class="ghost" id="btn-enroll-voucher">Áp dụng</button></span>
+        <p id="enroll-voucher-msg" class="voucher-msg" hidden></p>
+      </div>
+      <p id="enroll-pay" class="pay-note" hidden></p>
+      <p class="error" id="enroll-error"></p>
+      <menu><button type="button" class="ghost" data-close-dialog="dlg-enroll">Hủy</button><button type="submit" class="primary" id="enroll-submit">Đăng ký</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-student">
+    <form id="form-student" class="terms-card">
+      <div class="dlg-head"><span class="dlg-icon">👧</span><h3 id="student-title">Thêm học sinh</h3>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-student" aria-label="Đóng">✕</button></div>
+      <input type="hidden" name="id">
+      <label>Họ tên học sinh <input name="name" required maxlength="50" placeholder="VD: Nguyễn Minh Na"></label>
+      <div class="row2">
+        <label>Năm sinh <input name="birth_year" type="number" min="1936" max="2023" placeholder="VD: 2016"></label>
+        <label>Trình độ <select name="level"><option value="beginner">🌱 Mới chơi</option><option value="intermediate">🔥 Trung bình</option><option value="advanced">🏆 Khá / giỏi</option></select></label>
+      </div>
+      <label>Ghi chú cho giáo viên <input name="note" maxlength="300" placeholder="Sức khỏe, thuận tay trái..."></label>
+      <p class="error" id="student-error"></p>
+      <menu><button type="button" class="ghost" data-close-dialog="dlg-student">Hủy</button><button type="submit" class="primary">Lưu</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-session">
+    <div class="terms-card">
+      <div class="dlg-head"><span class="dlg-icon">📋</span><div><h3 id="session-title">Buổi học</h3><p class="muted" id="session-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-session" aria-label="Đóng">✕</button></div>
+      <div id="session-roster" class="roster"></div>
+      <menu><button type="button" class="ghost" data-cancel-session id="btn-cancel-session">Hủy buổi học</button><button type="button" class="primary" id="btn-save-attendance">💾 Lưu điểm danh</button></menu>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-teacher">
+    <div class="terms-card">
+      <div class="dlg-head"><span id="tp-avatar"></span><div><h3 id="tp-name"></h3><p class="muted">Giáo viên đã được duyệt</p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-teacher" aria-label="Đóng">✕</button></div>
+      <div id="tp-body" class="tp-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-admin-teacher">
+    <div class="terms-card">
+      <div class="dlg-head"><span id="at-avatar"></span><div><h3 id="at-name"></h3><p class="muted" id="at-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-admin-teacher" aria-label="Đóng">✕</button></div>
+      <div id="at-body"></div>
+    </div>
+  </dialog>
+  <dialog id="dlg-admin-student">
+    <div class="terms-card">
+      <div class="dlg-head"><span id="as-avatar"></span><div><h3 id="as-name"></h3><p class="muted" id="as-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-admin-student" aria-label="Đóng">✕</button></div>
+      <div id="as-body"></div>
+    </div>
+  </dialog>
+  <dialog id="dlg-court">
+    <div class="terms-card">
+      <div class="dlg-head"><span class="dlg-icon">🏟️</span><div><h3 id="court-info-title"></h3><p class="muted" id="court-info-sub"></p></div>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-court" aria-label="Đóng">✕</button></div>
+      <div id="court-info-body" class="court-info"></div>
+      <menu><button type="button" class="ghost" data-close-dialog="dlg-court">Đóng</button><button type="button" class="primary" id="court-info-pick" hidden></button></menu>
+    </div>
+  </dialog>
+  <dialog id="dlg-court-admin">
+    <form id="form-court-info" class="terms-card">
+      <div class="dlg-head"><span class="dlg-icon">🖼️</span><h3 id="court-admin-title">Thông tin sân</h3>
+        <button type="button" class="icon-btn" data-close-dialog="dlg-court-admin" aria-label="Đóng">✕</button></div>
+      <label>Mô tả sân <textarea name="description" rows="3" maxlength="1500" placeholder="VD: Sân thảm Yonex chuẩn thi đấu, trần cao 9m, đèn LED chống chói..."></textarea></label>
+      <div class="row2">
+        <label>Quận / khu vực <input name="district" maxlength="60" list="dl-districts" placeholder="VD: Quận 7, Bình Thạnh, Thủ Đức"></label>
+        <label>Tỉnh / Thành phố <input name="city" maxlength="60" list="dl-cities" placeholder="VD: TP. Hồ Chí Minh"></label>
+      </div>
+      <datalist id="dl-districts"></datalist><datalist id="dl-cities"></datalist>
+      <label>Địa chỉ <input name="address" maxlength="300" placeholder="VD: 123 Nguyễn Văn Linh, Tân Phong, Quận 7, TP.HCM"></label>
+      <label>Tọa độ (cho tính năng “Gần tôi”)
+        <span class="input-row">
+          <input name="coords" maxlength="60" placeholder="VD: 10.7297, 106.7219">
+          <button type="button" class="ghost" id="btn-here">📍 Lấy vị trí hiện tại</button>
+        </span>
+        <small class="field-hint">Trên Google Maps: nhấn giữ (hoặc chuột phải) vào vị trí sân → bấm vào dòng tọa độ để sao chép → dán vào đây. Link Google Maps đầy đủ cũng tự điền được tọa độ.</small>
+      </label>
+      <label>Link Google Maps (tùy chọn) <input name="map_url" type="url" maxlength="500" placeholder="https://maps.app.goo.gl/... — bấm “Chia sẻ” trên Google Maps rồi dán vào">
+        <small class="field-hint">Để trống thì hệ thống tự tạo link bản đồ từ địa chỉ.</small></label>
+      <fieldset class="amenity-pick"><legend>Tiện ích</legend>
+        <label class="check"><input type="checkbox" name="amenities" value="parking"> 🅿️ Bãi giữ xe</label><label class="check"><input type="checkbox" name="amenities" value="shower"> 🚿 Phòng tắm</label><label class="check"><input type="checkbox" name="amenities" value="locker"> 🔐 Tủ đồ</label><label class="check"><input type="checkbox" name="amenities" value="aircon"> ❄️ Máy lạnh</label><label class="check"><input type="checkbox" name="amenities" value="water"> 💧 Nước uống</label><label class="check"><input type="checkbox" name="amenities" value="lighting"> 💡 Đèn chống chói</label><label class="check"><input type="checkbox" name="amenities" value="racket"> 🏸 Cho thuê vợt</label><label class="check"><input type="checkbox" name="amenities" value="shuttle"> 🪶 Bán cầu</label><label class="check"><input type="checkbox" name="amenities" value="wifi"> 📶 Wi-Fi</label><label class="check"><input type="checkbox" name="amenities" value="canteen"> 🥤 Căn tin</label><label class="check"><input type="checkbox" name="amenities" value="mat"> 🟩 Thảm thi đấu</label><label class="check"><input type="checkbox" name="amenities" value="seating"> 🪑 Ghế chờ</label>
+      </fieldset>
+      <div class="photo-admin">
+        <div class="photo-admin-head"><b>Ảnh sân</b>
+          <label class="file-drop small-drop"><input type="file" id="court-photo-input" accept="image/jpeg,image/png,image/webp" multiple><span>📤 Thêm ảnh (chọn được nhiều)</span></label>
+          <span class="muted small" id="court-photo-progress"></span></div>
+        <div id="court-photo-grid" class="photo-grid"></div>
+      </div>
+      <menu><button type="button" class="ghost" data-close-dialog="dlg-court-admin">Đóng</button><button type="submit" class="primary">💾 Lưu thông tin</button></menu>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status"></div>
+  <script src="phone.js"></script>
+  <script src="app.js"></script>
+  <script src="phone-auth.js"></script>
+  <script src="growth.js"></script>
+  <script src="stats.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules
+data.db
+data.db-*
+uploads
+marketing
+firebase-public
+deploy/env.yaml
+.firebase
+*.log
+.git

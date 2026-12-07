@@ -1,0 +1,10 @@
+# Continuous backup of the SQLite database to a Cloud Storage bucket.
+# ${DB_PATH} and ${LITESTREAM_BUCKET} come from the Cloud Run environment variables.
+dbs:
+  - path: ${DB_PATH}
+    replicas:
+      - type: gcs
+        bucket: ${LITESTREAM_BUCKET}
+        path: sancau-db
+        sync-interval: 1s
+        retention: 168h # keep 7 days of history (point-in-time restore)
