@@ -1301,8 +1301,8 @@ app.use((err, req, res, next) => {
   fail(res, 500, 'Lỗi máy chủ');
 });
 
-// drop old one-time codes
-setInterval(() => db.prepare('DELETE FROM otp_codes WHERE created_at < ?').run(Date.now() - 86_400_000), 3600_000).unref();
+// expired sessions, old one-time codes, analytics and notification logs (cleanup.js)
+require('./cleanup').startCleanup();
 
 const server = app.listen(PORT, () => {
   console.log(`🏸 Server chạy tại http://localhost:${PORT}`);

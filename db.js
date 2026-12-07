@@ -553,6 +553,6 @@ if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get()) {
     : `[seed] Admin account: ${email} / ${password}  (chỉ dùng khi chạy thử trên máy)`);
 }
 
-db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+// expired sessions are removed by cleanup.js (shortly after start, then every 6 hours)
 
 module.exports = { db, hashPassword, verifyPassword, tx, getSetting, setSetting };
