@@ -9,12 +9,26 @@ const plusWeeks = (iso, k) => { const d = parseDate(iso); d.setDate(d.getDate() 
 $('#book-weeks').innerHTML = Array.from({ length: 11 }, (_, i) => i + 2)
   .map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n} tuần</option>`).join('');
 
+// Weeks that stay inside "book up to N days ahead" (admins: no limit). The server enforces the same rule.
+function maxBookWeeks() {
+  const ahead = bookingPolicy.max_days_ahead;
+  if (!pending || !ahead || state.user?.role === 'admin') return 12;
+  const today = parseDate(toISO(new Date()));
+  const days = Math.round((parseDate(pending.date) - today) / 86_400_000);
+  return Math.max(1, Math.min(12, Math.floor((ahead - days) / 7) + 1));
+}
+
 function resetBookExtras() {
   bookState.weeks = 1;
   bookState.voucher = null;
+  const max = maxBookWeeks();
+  for (const o of $('#book-weeks').options) o.disabled = Number(o.value) > max;
+  $('#book-repeat').disabled = max < 2;
+  $('#book-repeat').closest('label').title = max < 12
+    ? `Chỉ nhận đặt trước tối đa ${bookingPolicy.max_days_ahead} ngày — từ ngày này đặt cố định được ${max} tuần` : '';
   $('#book-repeat').checked = false;
   $('#book-weeks-wrap').hidden = true;
-  $('#book-weeks').value = '4';
+  $('#book-weeks').value = String(Math.max(2, Math.min(4, max)));
   $('#book-voucher').value = '';
   voucherMsg('#book-voucher-msg');
   renderBookTotal();

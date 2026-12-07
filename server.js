@@ -390,9 +390,17 @@ app.post('/api/bookings', requireAuth, (req, res) => {
   }
   const weeks = clampInt(req.body?.repeat_weeks, 1, 12, 1);
   if (isPast(date, start)) return fail(res, 400, 'Không thể đặt khung giờ đã qua');
+  const allDates = Array.from({ length: weeks }, (_, k) => addDays(date, 7 * k));
   const ahead = policy().max_days_ahead;
-  if (ahead && req.user.role !== 'admin' && date > addDays(localDate(), ahead)) {
-    return fail(res, 400, `Chỉ nhận đặt sân trong vòng ${ahead} ngày tới`);
+  if (ahead && req.user.role !== 'admin') {
+    // every week of a weekly series must be inside the window, not only the first one
+    const limit = addDays(localDate(), ahead);
+    if (date > limit) return fail(res, 400, `Chỉ nhận đặt sân trong vòng ${ahead} ngày tới`);
+    const fit = allDates.filter((d) => d <= limit).length;
+    if (fit < weeks) {
+      return fail(res, 400, `Chỉ nhận đặt sân trong vòng ${ahead} ngày tới (đến ${dmy(limit)}) — `
+        + `buổi ${dmy(allDates[fit])} vượt quá. ${fit > 1 ? `Từ ngày này đặt cố định được tối đa ${fit} tuần.` : 'Ngày này chỉ đặt lẻ được, không đặt cố định.'}`);
+    }
   }
   const court = db.prepare('SELECT id, name, price, open_hour, close_hour FROM courts WHERE id = ? AND active = 1').get(Number(court_id));
   if (!court) return fail(res, 404, 'Sân không tồn tại');
@@ -403,7 +411,6 @@ app.post('/api/bookings', requireAuth, (req, res) => {
     return fail(res, 400, 'Thông tin kèo không hợp lệ');
   }
   const overlap = db.prepare('SELECT start_hour, end_hour, status FROM bookings WHERE court_id = ? AND date = ? AND start_hour < ? AND end_hour > ?');
-  const allDates = Array.from({ length: weeks }, (_, k) => addDays(date, 7 * k));
   const conflicts = allDates.map((d) => ({ date: d, taken: overlap.get(court.id, d, end, start) })).filter((c) => c.taken)
     .map((c) => ({ date: c.date, start_hour: c.taken.start_hour, end_hour: c.taken.end_hour }));
   const dates = allDates.filter((d) => !conflicts.some((c) => c.date === d));
