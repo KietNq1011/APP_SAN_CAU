@@ -120,6 +120,7 @@ chế độ OTP thử như trước.
 |---|---|
 | OTP qua Firebase (đăng ký, quên mật khẩu, chặn token giả / của số khác / dùng lại) | ✅ trên Firebase Auth Emulator, 11/11 case |
 | Toàn bộ chức năng cũ sau khi đổi cookie & OTP | ✅ 64/64 test API, 14/14 test giao diện, các bộ test cũ |
+| Bộ test tự động trong repo: `npm test` (OTP, luật đặt sân, dọn dữ liệu, hoàn tiền, VNPay, nâng cấp CSDL cũ, nhập Google Sheet) | ✅ 65/65 trên máy (Windows, Node 24); GitHub Actions chạy lại trên Node 22 & 24 mỗi lần push/PR |
 | `scripts/start.sh` (không có Litestream), `/healthz`, API không bị cache, production bắt buộc có mật khẩu admin | ✅ trên máy |
 | Build Docker, Litestream, gắn bucket, Cloud Run, Firebase Hosting | ❌ chưa chạy (máy chưa có Docker/gcloud, chưa có project) |
 | Gửi SMS thật, luồng realtime (SSE) khi đi qua Firebase Hosting | ❌ chưa chạy |

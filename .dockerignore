@@ -8,3 +8,5 @@ deploy/env.yaml
 .firebase
 *.log
 .git
+.github
+test
