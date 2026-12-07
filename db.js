@@ -43,7 +43,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS bookings (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT, -- ids are never reused (see bookingsAutoincrement)
     court_id   INTEGER NOT NULL REFERENCES courts(id),
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date       TEXT NOT NULL,
@@ -516,6 +516,46 @@ function tx(fn) {
     throw err;
   }
 }
+
+// Bookings get ids that are never handed out again (AUTOINCREMENT). Without it SQLite reuses the id of
+// a deleted highest-id booking, while payments.booking_id (kept after a cancel or an expired hold) still
+// holds it: a late VNPay success would then confirm someone else's booking with this customer's money.
+// Databases created before this: rebuild the table once (SQLite's documented way to change a table).
+function bookingsAutoincrement() {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bookings'").get();
+  if (/AUTOINCREMENT/i.test(table.sql)) return;
+  const createNew = table.sql
+    .replace(/^CREATE TABLE\s+"?bookings"?/i, 'CREATE TABLE bookings_new')
+    .replace(/\bid\s+INTEGER\s+PRIMARY\s+KEY\b/i, 'id INTEGER PRIMARY KEY AUTOINCREMENT');
+  if (!createNew.startsWith('CREATE TABLE bookings_new') || !/AUTOINCREMENT/.test(createNew)) {
+    throw new Error('Không nâng cấp được bảng bookings: cấu trúc bảng không như mong đợi');
+  }
+  const extras = db.prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'bookings' AND sql IS NOT NULL").all().map((r) => r.sql);
+  const cols = db.prepare('PRAGMA table_info(bookings)').all().map((c) => `"${c.name}"`).join(', ');
+  // every place a booking id is remembered, so a new booking never takes an id seen before
+  const refs = [['bookings', 'id'], ['payments', 'booking_id'], ['voucher_redemptions', 'booking_id'], ['booking_cancellations', 'booking_id']]
+    .filter(([t]) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t));
+  const fkProblems = () => db.prepare('PRAGMA foreign_key_check').all().length;
+  const before = fkProblems();
+  db.exec('PRAGMA foreign_keys = OFF'); // outside the transaction; stops DROP TABLE from deleting matches
+  try {
+    tx(() => {
+      const high = Math.max(0, ...refs.map(([t, c]) => db.prepare(`SELECT MAX(${c}) AS m FROM ${t}`).get().m || 0));
+      db.exec(createNew);
+      db.exec(`INSERT INTO bookings_new (${cols}) SELECT ${cols} FROM bookings`);
+      db.exec('DROP TABLE bookings');
+      db.exec('ALTER TABLE bookings_new RENAME TO bookings');
+      for (const sql of extras) db.exec(sql);
+      db.prepare("DELETE FROM sqlite_sequence WHERE name IN ('bookings', 'bookings_new')").run();
+      db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('bookings', ?)").run(high);
+      if (fkProblems() > before) throw new Error('Nâng cấp bảng bookings làm hỏng liên kết dữ liệu — đã hoàn tác');
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+  console.log('[db] bảng bookings đã chuyển sang ID không dùng lại (AUTOINCREMENT)');
+}
+bookingsAutoincrement();
 
 // Seed data
 if (!db.prepare('SELECT 1 FROM courts LIMIT 1').get()) {

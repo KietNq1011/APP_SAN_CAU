@@ -683,9 +683,11 @@ function settlePayment(q) {
       orphan = classes.settleEnrollment(p.enrollment_id, p.amount) === 'orphan';
       return;
     }
+    // Only bookings that already existed when this payment started: a booking created later can carry
+    // a reused id (databases from before bookings had AUTOINCREMENT) and must never take this money.
     const rows = p.series_id
-      ? db.prepare('SELECT id, status, deposit FROM bookings WHERE series_id = ? ORDER BY date').all(p.series_id)
-      : db.prepare('SELECT id, status, deposit FROM bookings WHERE id = ?').all(p.booking_id);
+      ? db.prepare('SELECT id, status, deposit FROM bookings WHERE series_id = ? AND created_at <= ? ORDER BY date').all(p.series_id, p.created_at)
+      : db.prepare('SELECT id, status, deposit FROM bookings WHERE id = ? AND created_at <= ?').all(p.booking_id, p.created_at);
     if (!rows.length) { orphan = true; return; }
     for (const b of rows) {
       const share = p.series_id ? (b.status === 'pending' ? b.deposit : 0) : p.amount;
