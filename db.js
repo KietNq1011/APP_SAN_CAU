@@ -43,7 +43,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS bookings (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT, -- ids are never reused (see bookingsAutoincrement)
     court_id   INTEGER NOT NULL REFERENCES courts(id),
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date       TEXT NOT NULL,
@@ -488,6 +488,39 @@ db.exec(`
   );
 `);
 
+// VNPay reference(s) that paid a booking, recorded when the payment settles. Booking ids can be
+// handed out again after a delete, so payments.booking_id alone cannot say which booking was paid.
+if (!db.prepare('PRAGMA table_info(bookings)').all().some((c) => c.name === 'paid_txn')) {
+  db.exec('ALTER TABLE bookings ADD COLUMN paid_txn TEXT');
+}
+
+// Every cancelled booking (the bookings row itself is deleted), so money already paid online
+// is never lost track of: refund_status 'pending' = an admin still has to give it back.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS booking_cancellations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id    INTEGER NOT NULL,
+    series_id     INTEGER,
+    court_id      INTEGER NOT NULL,
+    user_id       INTEGER NOT NULL,              -- customer who had booked
+    date          TEXT NOT NULL,
+    start_hour    INTEGER NOT NULL,
+    end_hour      INTEGER NOT NULL,
+    price         INTEGER NOT NULL,
+    paid_amount   INTEGER NOT NULL DEFAULT 0,
+    txn_refs      TEXT,                          -- VNPay references of the payments that covered it
+    cancelled_by  INTEGER NOT NULL,              -- user id (customer or admin)
+    by_admin      INTEGER NOT NULL DEFAULT 0,
+    refund_status TEXT NOT NULL DEFAULT 'none' CHECK (refund_status IN ('none', 'pending', 'done')),
+    refund_note   TEXT,
+    refunded_by   INTEGER,
+    refunded_at   TEXT,
+    booked_at     TEXT,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cancellations_refund ON booking_cancellations(refund_status, id);
+`);
+
 const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 const setSetting = (key, value) =>
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
@@ -516,6 +549,46 @@ function tx(fn) {
     throw err;
   }
 }
+
+// Bookings get ids that are never handed out again (AUTOINCREMENT). Without it SQLite reuses the id of
+// a deleted highest-id booking, while payments.booking_id (kept after a cancel or an expired hold) still
+// holds it: a late VNPay success would then confirm someone else's booking with this customer's money.
+// Databases created before this: rebuild the table once (SQLite's documented way to change a table).
+function bookingsAutoincrement() {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bookings'").get();
+  if (/AUTOINCREMENT/i.test(table.sql)) return;
+  const createNew = table.sql
+    .replace(/^CREATE TABLE\s+"?bookings"?/i, 'CREATE TABLE bookings_new')
+    .replace(/\bid\s+INTEGER\s+PRIMARY\s+KEY\b/i, 'id INTEGER PRIMARY KEY AUTOINCREMENT');
+  if (!createNew.startsWith('CREATE TABLE bookings_new') || !/AUTOINCREMENT/.test(createNew)) {
+    throw new Error('Không nâng cấp được bảng bookings: cấu trúc bảng không như mong đợi');
+  }
+  const extras = db.prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'bookings' AND sql IS NOT NULL").all().map((r) => r.sql);
+  const cols = db.prepare('PRAGMA table_info(bookings)').all().map((c) => `"${c.name}"`).join(', ');
+  // every place a booking id is remembered, so a new booking never takes an id seen before
+  const refs = [['bookings', 'id'], ['payments', 'booking_id'], ['voucher_redemptions', 'booking_id'], ['booking_cancellations', 'booking_id']]
+    .filter(([t]) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t));
+  const fkProblems = () => db.prepare('PRAGMA foreign_key_check').all().length;
+  const before = fkProblems();
+  db.exec('PRAGMA foreign_keys = OFF'); // outside the transaction; stops DROP TABLE from deleting matches
+  try {
+    tx(() => {
+      const high = Math.max(0, ...refs.map(([t, c]) => db.prepare(`SELECT MAX(${c}) AS m FROM ${t}`).get().m || 0));
+      db.exec(createNew);
+      db.exec(`INSERT INTO bookings_new (${cols}) SELECT ${cols} FROM bookings`);
+      db.exec('DROP TABLE bookings');
+      db.exec('ALTER TABLE bookings_new RENAME TO bookings');
+      for (const sql of extras) db.exec(sql);
+      db.prepare("DELETE FROM sqlite_sequence WHERE name IN ('bookings', 'bookings_new')").run();
+      db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('bookings', ?)").run(high);
+      if (fkProblems() > before) throw new Error('Nâng cấp bảng bookings làm hỏng liên kết dữ liệu — đã hoàn tác');
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+  console.log('[db] bảng bookings đã chuyển sang ID không dùng lại (AUTOINCREMENT)');
+}
+bookingsAutoincrement();
 
 // Seed data
 if (!db.prepare('SELECT 1 FROM courts LIMIT 1').get()) {
@@ -553,6 +626,6 @@ if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get()) {
     : `[seed] Admin account: ${email} / ${password}  (chỉ dùng khi chạy thử trên máy)`);
 }
 
-db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+// expired sessions are removed by cleanup.js (shortly after start, then every 6 hours)
 
 module.exports = { db, hashPassword, verifyPassword, tx, getSetting, setSetting };

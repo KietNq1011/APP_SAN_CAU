@@ -90,7 +90,10 @@ function noticesFor(event, data, players) {
       return [[[host], { type: event, title: '✅ Đặt sân thành công', body: `${slotText(b)} · ${money(b.price)}${data.match ? ' · đã mở kèo' : ''}` }]];
     case 'booking.cancelled':
       return [
-        ...(data.cancelled_by === 'admin' ? [[[host], { type: event, title: '❌ Lượt đặt của bạn đã bị quản trị viên hủy', body: slotText(b) }]] : []),
+        ...(data.cancelled_by === 'admin' ? [[[host], {
+          type: event, title: '❌ Lượt đặt của bạn đã bị quản trị viên hủy',
+          body: `${slotText(b)}${b.paid_amount ? ` · Bạn đã thanh toán ${money(b.paid_amount)}, sân sẽ liên hệ hoàn tiền` : ''}`,
+        }]] : []),
         [others, { type: 'match.cancelled', title: '❌ Kèo bạn tham gia đã bị hủy', body: `${slotText(b)} — chủ kèo ${b.customer.name} đã hủy sân`, view: 'matches' }],
       ];
     case 'match.player_joined':
@@ -107,7 +110,7 @@ function noticesFor(event, data, players) {
 // ---------- booking snapshot (shared by Telegram text and webhook payload) ----------
 function snapshot(bookingId) {
   const b = db.prepare(`
-    SELECT b.id, b.date, b.start_hour, b.end_hour, COALESCE(b.price, c.price) AS price, b.discount, b.voucher_code, b.series_id,
+    SELECT b.id, b.date, b.start_hour, b.end_hour, COALESCE(b.price, c.price) AS price, b.discount, b.voucher_code, b.series_id, b.paid_amount,
            (SELECT weeks FROM booking_series s WHERE s.id = b.series_id) AS series_weeks,
            c.id AS court_id, c.name AS court_name,
            u.id AS user_id, u.name AS user_name, u.phone, u.email,
@@ -128,6 +131,7 @@ function snapshot(bookingId) {
       hours: b.end_hour - b.start_hour,
       price: b.price,
       discount: b.discount || 0,
+      paid_amount: b.paid_amount || 0, // paid online (VNPay)
       voucher_code: b.voucher_code || null,
       series: b.series_id ? { id: b.series_id, weeks: b.series_weeks } : null,
       court: { id: b.court_id, name: b.court_name },
@@ -161,6 +165,7 @@ function telegramText(event, data) {
     `Giờ: ${pad(b.start_hour)}:00–${pad(b.end_hour)}:00${b.hours > 1 ? ` (${b.hours} giờ)` : ''}`,
     `Tiền sân: ${money(b.price)}${b.discount ? ` (đã giảm ${money(b.discount)}${b.voucher_code ? ` – mã ${esc(b.voucher_code)}` : ''})` : ''}`,
     ...(b.series ? [`🔁 Đặt cố định hằng tuần · chuỗi #${b.series.id} (${b.series.weeks} tuần)`] : []),
+    ...(b.paid_amount ? [`💳 Đã thanh toán online: ${money(b.paid_amount)}${event === 'booking.cancelled' ? ' — <b>cần hoàn tiền cho khách</b>' : ''}`] : []),
     `Người đặt: ${esc(b.customer.name)} · ${phone(b.customer.phone)}`,
   ];
   if (m) {

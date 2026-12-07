@@ -505,7 +505,14 @@ app.post('/api/bookings', requireAuth, (req, res) => {
   }
 });
 
-// Cancel one booking (the rest of its weekly series stays)
+// What cancelBooking needs to know about a booking
+const BOOKING_FOR_CANCEL = `
+  SELECT id, user_id, date, start_hour, end_hour, court_id, status, purpose, session_id, series_id, paid_amount, paid_txn, created_at,
+         COALESCE(price, (SELECT c.price FROM courts c WHERE c.id = bookings.court_id)) AS price
+  FROM bookings`;
+
+// Cancel one booking (the rest of its weekly series stays). A confirmed one is kept in
+// booking_cancellations; money paid online is marked for an admin to give back.
 function cancelBooking(b, req) {
   const isAdmin = req.user.role === 'admin';
   if (b.status === 'pending') {
@@ -518,12 +525,39 @@ function cancelBooking(b, req) {
     return { error: `Chỉ được hủy trước giờ chơi ít nhất ${cancel_hours} giờ. Vui lòng liên hệ sân để được hỗ trợ.` };
   }
   const snap = notify.snapshotWithPlayers(b.id); // players are deleted with the booking
-  db.prepare('DELETE FROM bookings WHERE id = ?').run(b.id); // cascades to matches & players
-  return { ok: true, snap, by: b.user_id === req.user.id ? 'customer' : 'admin' };
+  const by = b.user_id === req.user.id ? 'customer' : 'admin';
+  const paid = b.paid_amount || 0;
+  tx(() => {
+    db.prepare(`
+      INSERT INTO booking_cancellations (booking_id, series_id, court_id, user_id, date, start_hour, end_hour, price, paid_amount,
+                                         txn_refs, cancelled_by, by_admin, refund_status, booked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(b.id, b.series_id, b.court_id, b.user_id, b.date, b.start_hour, b.end_hour, b.price, paid,
+        b.paid_txn, req.user.id, by === 'admin' ? 1 : 0, paid ? 'pending' : 'none', b.created_at);
+    db.prepare('DELETE FROM bookings WHERE id = ?').run(b.id); // cascades to matches & players
+  });
+  return { ok: true, snap, by, refund: paid };
+}
+
+// One notice per cancel request to the other admins when money paid online has to go back
+function tellRefund(req, customerId, items) {
+  const owed = items.filter((x) => x.refund > 0);
+  if (!owed.length) return;
+  const total = owed.reduce((a, x) => a + x.refund, 0);
+  const who = db.prepare('SELECT name, phone FROM users WHERE id = ?').get(customerId);
+  const court = db.prepare('SELECT name FROM courts WHERE id = ?').get(owed[0].court_id)?.name || '';
+  const when = owed.length === 1
+    ? `${dmy(owed[0].date)} ${hh(owed[0].start_hour)}–${hh(owed[0].end_hour)}`
+    : `${owed.length} buổi từ ${dmy(owed[0].date)}`;
+  notify.notifyUsers(admins().filter((id) => id !== req.user.id), {
+    type: 'refund.needed', view: 'admin',
+    title: `💸 Cần hoàn ${total.toLocaleString('vi-VN')}đ cho khách`,
+    body: `${who?.name || 'Khách'}${who?.phone ? ` · ${who.phone}` : ''} đã hủy ${court} ${when}. Xem Quản trị → Tổng quan.`,
+  });
 }
 
 app.delete('/api/bookings/:id', requireAuth, (req, res) => {
-  const b = db.prepare('SELECT id, user_id, date, start_hour, court_id, status, purpose, session_id, series_id FROM bookings WHERE id = ?').get(Number(req.params.id));
+  const b = db.prepare(`${BOOKING_FOR_CANCEL} WHERE id = ?`).get(Number(req.params.id));
   if (!b) return fail(res, 404, 'Không tìm thấy lượt đặt');
   const isAdmin = req.user.role === 'admin';
   if (b.purpose === 'class') {
@@ -540,8 +574,9 @@ app.delete('/api/bookings/:id', requireAuth, (req, res) => {
   const r = cancelBooking(b, req);
   if (r.error) return fail(res, 400, r.error);
   growth.releaseRedemptions();
-  res.json({ ok: true });
+  res.json({ ok: true, refund_amount: r.refund || 0 });
   if (r.snap) notify.emit('booking.cancelled', r.snap, { cancelled_by: r.by });
+  tellRefund(req, b.user_id, [{ ...b, refund: r.refund }]);
 });
 
 // Cancel every upcoming session of a weekly series (those inside the cancel window are kept)
@@ -549,17 +584,50 @@ app.delete('/api/series/:id', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM booking_series WHERE id = ?').get(Number(req.params.id));
   if (!s) return fail(res, 404, 'Không tìm thấy lịch cố định');
   if (s.user_id !== req.user.id && req.user.role !== 'admin') return fail(res, 403, 'Bạn không thể hủy lịch này');
-  const rows = db.prepare("SELECT id, user_id, date, start_hour, court_id, status FROM bookings WHERE series_id = ? AND purpose = 'play' ORDER BY date").all(s.id)
+  const rows = db.prepare(`${BOOKING_FOR_CANCEL} WHERE series_id = ? AND purpose = 'play' ORDER BY date`).all(s.id)
     .filter((b) => !isPast(b.date, b.start_hour));
   const cancelled = [];
   const kept = [];
   for (const b of rows) {
     const r = cancelBooking(b, req);
-    if (r.error) kept.push(b.date); else cancelled.push(r);
+    if (r.error) kept.push(b.date); else cancelled.push({ ...r, booking: b });
   }
   growth.releaseRedemptions();
-  res.json({ ok: true, cancelled: cancelled.length, kept });
+  const refund = cancelled.reduce((a, r) => a + (r.refund || 0), 0);
+  res.json({ ok: true, cancelled: cancelled.length, kept, refund_amount: refund });
   for (const r of cancelled) if (r.snap) notify.emit('booking.cancelled', r.snap, { cancelled_by: r.by });
+  tellRefund(req, s.user_id, cancelled.map((r) => ({ ...r.booking, refund: r.refund })));
+});
+
+// ---------- admin: refunds for cancelled bookings that were paid online ----------
+app.get('/api/admin/refunds', requireAdmin, (req, res) => {
+  const list = (status, order, limit) => db.prepare(`
+    SELECT k.id, k.booking_id, k.series_id, k.date, k.start_hour, k.end_hour, k.price, k.paid_amount, k.txn_refs,
+           k.by_admin, k.refund_status, k.refund_note, k.refunded_at, k.created_at,
+           u.name AS customer, u.phone, c.name AS court, a.name AS cancelled_by_name, r.name AS refunded_by_name
+    FROM booking_cancellations k
+    LEFT JOIN users u ON u.id = k.user_id
+    LEFT JOIN courts c ON c.id = k.court_id
+    LEFT JOIN users a ON a.id = k.cancelled_by
+    LEFT JOIN users r ON r.id = k.refunded_by
+    WHERE k.refund_status = ? ORDER BY k.id ${order} LIMIT ?`).all(status, limit);
+  res.json({ pending: list('pending', 'ASC', 200), done: list('done', 'DESC', 20) });
+});
+
+app.put('/api/admin/refunds/:id', requireAdmin, (req, res) => {
+  const k = db.prepare('SELECT * FROM booking_cancellations WHERE id = ?').get(Number(req.params.id));
+  if (!k) return fail(res, 404, 'Không tìm thấy lượt hủy');
+  if (k.refund_status !== 'pending') return fail(res, 400, 'Lượt hủy này không còn chờ hoàn tiền');
+  const note = String(req.body?.note ?? '').trim().slice(0, 200);
+  db.prepare("UPDATE booking_cancellations SET refund_status = 'done', refund_note = ?, refunded_by = ?, refunded_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .run(note || null, req.user.id, k.id);
+  const court = db.prepare('SELECT name FROM courts WHERE id = ?').get(k.court_id)?.name || '';
+  notify.notifyUsers([k.user_id], {
+    type: 'refund.done', view: 'mine',
+    title: `💸 Sân đã hoàn ${k.paid_amount.toLocaleString('vi-VN')}đ cho bạn`,
+    body: `${court} · ${dmy(k.date)} ${hh(k.start_hour)}–${hh(k.end_hour)}${note ? ` · ${note}` : ''}`,
+  });
+  res.json({ ok: true });
 });
 
 app.get('/api/my', requireAuth, (req, res) => {
@@ -690,13 +758,17 @@ function settlePayment(q) {
       orphan = classes.settleEnrollment(p.enrollment_id, p.amount) === 'orphan';
       return;
     }
+    // Only bookings that already existed when this payment started: a booking created later can carry
+    // a reused id (databases from before bookings had AUTOINCREMENT) and must never take this money.
     const rows = p.series_id
-      ? db.prepare('SELECT id, status, deposit FROM bookings WHERE series_id = ? ORDER BY date').all(p.series_id)
-      : db.prepare('SELECT id, status, deposit FROM bookings WHERE id = ?').all(p.booking_id);
+      ? db.prepare('SELECT id, status, deposit FROM bookings WHERE series_id = ? AND created_at <= ? ORDER BY date').all(p.series_id, p.created_at)
+      : db.prepare('SELECT id, status, deposit FROM bookings WHERE id = ? AND created_at <= ?').all(p.booking_id, p.created_at);
     if (!rows.length) { orphan = true; return; }
     for (const b of rows) {
       const share = p.series_id ? (b.status === 'pending' ? b.deposit : 0) : p.amount;
-      db.prepare("UPDATE bookings SET status = 'confirmed', hold_until = NULL, paid_amount = paid_amount + ? WHERE id = ?").run(share, b.id);
+      db.prepare(`UPDATE bookings SET status = 'confirmed', hold_until = NULL, paid_amount = paid_amount + ?,
+                  paid_txn = CASE WHEN ? > 0 THEN COALESCE(paid_txn || ', ', '') || ? ELSE paid_txn END WHERE id = ?`)
+        .run(share, share, p.txn_ref, b.id);
       if (b.status === 'pending') confirmed.push(b.id);
     }
   });
@@ -1308,8 +1380,8 @@ app.use((err, req, res, next) => {
   fail(res, 500, 'Lỗi máy chủ');
 });
 
-// drop old one-time codes
-setInterval(() => db.prepare('DELETE FROM otp_codes WHERE created_at < ?').run(Date.now() - 86_400_000), 3600_000).unref();
+// expired sessions, old one-time codes, analytics and notification logs (cleanup.js)
+require('./cleanup').startCleanup();
 
 const server = app.listen(PORT, () => {
   console.log(`🏸 Server chạy tại http://localhost:${PORT}`);

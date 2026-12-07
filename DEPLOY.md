@@ -90,6 +90,11 @@ Sau đó cập nhật `PUBLIC_BASE_URL`, thêm tên miền vào *Authorized doma
   ```
   litestream restore -o data.db gcs://<project>-sancau-db/sancau-db
   ```
+- Server tự dọn dữ liệu cũ (30 giây sau khi khởi động, rồi mỗi 6 giờ — xem `cleanup.js`): phiên đăng nhập
+  hết hạn, mã OTP > 1 ngày, thống kê truy cập > 400 ngày, nhật ký Telegram/webhook > 90 ngày, thông báo
+  đã đọc > 90 ngày (chưa đọc > 365 ngày). Đặt sân, thanh toán, học phí, đánh giá **không bao giờ bị xóa**.
+  Đổi thời hạn bằng biến `KEEP_ANALYTICS_DAYS` (tối thiểu 180), `KEEP_NOTIFY_LOG_DAYS`,
+  `KEEP_READ_NOTICES_DAYS`, `KEEP_NOTICES_DAYS`.
 - Dữ liệu trên máy hiện tại (`data.db`, đang có **dữ liệu mẫu**) **không** tự chuyển lên.
   Web trên mạng bắt đầu với database trống. Cần chuyển dữ liệu thật thì báo em.
 
